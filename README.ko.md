@@ -90,4 +90,4 @@ python3 reports/run_tests.py
 
 ## 라이선스
 
-이 레포는 MIT. 호출하는 스캐너는 각자의 라이선스를 따릅니다 (Semgrep LGPL-2.1, gitleaks MIT, osv-scanner Apache-2.0, nuclei MIT). Semgrep 레지스트리 규칙은 **재배포하지 않으며** `fetch_rules.py`가 받아옵니다.
+이 레포: 소스 공개·비상업 라이선스 — [LICENSE](LICENSE)·[NOTICE](NOTICE) 참고. GitHub 포크·PR은 환영하며, 상업 이용과 포크 밖 재배포는 사전 서면 허락이 필요합니다. 2026-12-05 이전에 받은 사본은 MIT가 유지됩니다. 호출하는 스캐너는 각자의 라이선스를 따릅니다 (Semgrep LGPL-2.1, gitleaks MIT, osv-scanner Apache-2.0, nuclei MIT). Semgrep 레지스트리 규칙은 **재배포하지 않으며** `fetch_rules.py`가 받아옵니다.
