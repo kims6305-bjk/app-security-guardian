@@ -23,7 +23,7 @@ Small teams and solo builders ship web apps without a security review. Commercia
 
 - Targets must be **`http://127.0.0.1:PORT/`** — remote hosts, https and `localhost` aliases are refused (exit 2)
 - Every mode requires `--authorized`; without it **zero** files are read and **zero** requests are sent
-- Semgrep runs with `--metrics=off` on **local rule files only**; osv-scanner uses an offline DB; nuclei runs with `-ni` (no external interaction server)
+- Semgrep runs with `--metrics=off` on **local rule files only**; osv-scanner uses an offline DB; nuclei runs with `-ni` (no external interaction server) and `-dr` (never follows redirects off the loopback target)
 - Secret values, source snippets and response bodies are never written to reports (gitleaks `--redact`)
 - If any tool is missing or fails, the result is **exit 3 (PARTIAL)** — never reported as "clean"
 
@@ -75,7 +75,7 @@ python3 reports/run_tests.py
 
 - **Unit tests** against synthetic fixtures: `fixtures/vuln-js` (intentionally vulnerable; the key in it is fake) must be flagged by every tool, and `fixtures/safe-js` must produce zero high-severity findings. Blackbox/attack tests run against throwaway servers on 127.0.0.1.
 - **Mutation testing**: the gate deliberately breaks the checks (e.g. drops traversal detection, reports a crashed Semgrep as clean, turns off `--redact`) and requires the tests to **fail** each time. A test suite that passes on broken code proves nothing.
-- Current gate: 35 tests pass, 27/27 mutants killed.
+- Current gate: 36 tests pass, 28/28 mutants killed.
 
 ## Hardening the agent applies (with your go-ahead)
 

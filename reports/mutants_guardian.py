@@ -14,6 +14,7 @@ MUTANTS = [
     ("attack --authorized gate removed", 'return 2, {**base, "error": "refused: --authorized not given (no request sent)"}', 'pass'),
     ("attack findings dropped", "fs.append({\"rule\": r.get(\"template-id\")", "None and fs.append({\"rule\": r.get(\"template-id\")"),
     ("secret value leaked (redact off + Secret echoed)", '"--redact", ', ''),
+    ("attack follows redirects off target", '"-dr"]', ']'),
 ]
 EXTRA = {"secret value leaked (redact off + Secret echoed)":
          ('"message": ("in a test/fixture file', '"message": r.get("Secret") or ("in a test/fixture file')}

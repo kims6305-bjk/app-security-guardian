@@ -127,6 +127,25 @@ class BlackboxTests(unittest.TestCase):
         self.assertEqual((sc, sr["findings"]), (0, []))
         self.assertNotIn("repositoryformatversion", str(vr))  # response bodies not reported
 
+    def test_attack_never_follows_redirect_off_target(self):
+        hits = []
+        class Off(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_GET(self):
+                hits.append(self.path); self.send_response(200); self.end_headers(); self.wfile.write(b"ok")
+        off = serve(Off)
+        class Redir(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def do_GET(self):  # different host+port = off the validated target
+                self.send_response(302); self.send_header("Location", f"http://localhost:{off.server_port}{self.path}"); self.end_headers()
+        app = serve(Redir)
+        try:  # wordpress-detect sets redirects:true
+            code, _ = guardian.attack(f"http://127.0.0.1:{app.server_port}/", True, ["wordpress-detect"], timeout=300)
+        finally:
+            app.shutdown(); off.shutdown()
+        self.assertEqual(code, 0)
+        self.assertEqual(hits, [])
+
     def test_attack_refuses_remote_and_unauthorized(self):
         self.assertEqual(guardian.attack("https://example.com/", True)[0], 2)
         self.assertEqual(guardian.attack("http://127.0.0.1:1/", False)[0], 2)

@@ -24,7 +24,7 @@ nuclei -update-templates                            # one-time template download
 python3 fetch_rules.py                              # one-time Semgrep rules download into rules/
 ```
 
-Python 3.9+ stdlib only. After setup, scans run offline (Semgrep `--metrics=off` on local rules, osv-scanner offline DB, nuclei `-ni` with no OAST callbacks).
+Python 3.9+ stdlib only. After setup, scans run offline (Semgrep `--metrics=off` on local rules, osv-scanner offline DB, nuclei `-ni` with no OAST callbacks and `-dr` so redirects never leave the loopback target).
 
 ## Procedure
 

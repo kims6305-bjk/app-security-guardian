@@ -235,7 +235,8 @@ def attack(url, authorized, template_ids=None, timeout=1500):
     if not shutil.which("nuclei"):
         return 3, {**base, "error": "nuclei not installed (brew install nuclei && nuclei -update-templates)"}
     cmd = ["nuclei", "-u", url, "-jsonl", "-silent", "-ni", "-duc", "-pt", "http", "-etags", "dos,fuzz,intrusive",
-           "-rl", "100", "-timeout", "5", "-retries", "0", "-omit-raw", "-no-color"]
+           "-rl", "100", "-timeout", "5", "-retries", "0", "-omit-raw", "-no-color",
+           "-dr"]  # no redirects: 1.8k templates set redirects:true and would follow the app off 127.0.0.1
     if template_ids:
         cmd += ["-id", ",".join(template_ids)]
     rc, out, err = _run(cmd, timeout=timeout)
