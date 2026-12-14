@@ -2,6 +2,10 @@
 
 **English** · [한국어](README.ko.md)
 
+> **TL;DR** — What: a local-only, defensive security checker that runs Semgrep, gitleaks, osv-scanner and nuclei against a web app you own and merges the results into one JSON report.
+> For: small teams and solo builders who ship web apps without a security review, used directly or as an agent skill (Claude Code, Codex CLI, Hermes Agent, OpenClaw).
+> Bottom line: guardrails are enforced in code (loopback-only targets, `--authorized` required, redacted secrets, a missing tool means PARTIAL rather than clean) and the current gate passes 36 tests with 28/28 mutants killed; findings are candidates for a human, not a penetration test.
+
 A defensive, **local-only** security checker for web apps **you own**.
 It doesn't reinvent rules: it runs proven open-source scanners in sequence and merges everything into one JSON report. Your source code never leaves the machine.
 
@@ -87,6 +91,17 @@ When used as a skill, the agent turns findings into fixes: security headers (CSP
 - `attack` is signature-based: it will not find business-logic flaws, auth bypasses or novel bug classes.
 - Data-flow (taint) coverage is whatever the public Semgrep rules provide.
 - Use only on targets you own or are explicitly authorized to test.
+
+## FAQ
+
+### How do I security-scan my own web app locally without uploading the code?
+Install the scanners once, then run `python3 guardian.py scan ./my-app --authorized` on the source and `blackbox` / `attack` against `http://127.0.0.1:PORT/` for the running app. Semgrep runs with `--metrics=off` on local rule files and osv-scanner uses an offline DB, so your source code never leaves the machine.
+
+### Can I point it at a remote website?
+No. Targets must be `http://127.0.0.1:PORT/`; remote hosts, https and `localhost` aliases are refused with exit code 2.
+
+### Does a clean result mean my app is secure?
+No. Exit 0 only means nothing was found while all tools ran; `attack` is signature-based and will not find business-logic flaws, auth bypasses or novel bug classes.
 
 ## License
 
