@@ -4,18 +4,19 @@
   guardian.py scan SOURCE_DIR --authorized   whitebox: semgrep(local rules) + gitleaks + osv-scanner(offline) + builtin Python AST
   guardian.py blackbox http://127.0.0.1:PORT/ --authorized   headers/cookies + path-traversal + CORS (3-4 GETs, loopback only)
   guardian.py attack   http://127.0.0.1:PORT/ --authorized   active known-signature scan (nuclei, no OAST, no dos/fuzz/intrusive), loopback only
+  guardian.py mcp      http://127.0.0.1:PORT/PATH --authorized   MCP server exposure: unauthenticated tool list, write/exec tools, tool poisoning (initialize + tools/list only)
 
 No destructive exploitation (attack = nuclei signature checks only), no remote targets, no code upload: semgrep --metrics=off with rules/ files only,
 osv-scanner --offline-vulnerabilities, gitleaks --redact. Source snippets and secret values are never reported.
 Exit: 0 clean (all tools ran) · 1 findings · 2 refused · 3 partial (a tool missing/failed) — 3 is never "clean".
 """
-import argparse, hashlib, http.client, json, os, re, shutil, subprocess, sys, tempfile
+import argparse, hashlib, http.client, json, os, re, shutil, subprocess, sys, tempfile, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import origin, runner  # noqa: E402
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 RULES = [os.path.join(HERE, "rules", f"p-{p}.yml") for p in ("default", "javascript", "nodejs", "xss", "secrets", "python")] + \
         [os.path.join(HERE, "rules", "guardian-custom.yml")]  # ours: CORS *, listen on all interfaces, compose port on all interfaces
 EXCLUDE = ["node_modules", "upstream", ".git", "venv", ".venv", "dist", "build", "*.bak.*", "*.min.js"]
@@ -165,6 +166,17 @@ def _get(port, path, headers=None):
         c.close()
 
 
+def _bind_check(port):
+    """Listen-address check from the local process table only (lsof), no network traffic. Shared by blackbox and mcp."""
+    rc, out, _ = _run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-F", "n"], timeout=15) if shutil.which("lsof") else (None, "", "")
+    addrs = sorted({l[1:] for l in out.splitlines() if l.startswith("n")})
+    if not addrs:
+        return {"id": "bind", "status": "error", "detail": "listen address not determined (lsof missing or process not visible)"}
+    exposed = _exposed(addrs)
+    return {"id": "bind", "status": "finding" if exposed else "pass",
+            "detail": f"listening on {', '.join(addrs)}" + (" — reachable from other machines (bind 127.0.0.1 unless intended)" if exposed else "")}
+
+
 def blackbox(url, authorized):
     code, rep = runner.run(url, authorized)
     rep["tool"], rep["version"] = "app-security-guardian", VERSION
@@ -199,15 +211,7 @@ def blackbox(url, authorized):
                       "detail": ("first-run admin setup still open: " + ", ".join(hits)) if hits else f"{len(SETUP_PATHS)} setup-status paths: none report an unclaimed admin"})
     except (OSError, http.client.HTTPException) as e:
         extra.append({"id": "open-setup", "status": "error", "detail": type(e).__name__})
-    # listen address: local process table only (lsof), no network traffic
-    rc, out, _ = _run(["lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-F", "n"], timeout=15) if shutil.which("lsof") else (None, "", "")
-    addrs = sorted({l[1:] for l in out.splitlines() if l.startswith("n")})
-    if not addrs:
-        extra.append({"id": "bind", "status": "error", "detail": "listen address not determined (lsof missing or process not visible)"})
-    else:
-        exposed = _exposed(addrs)
-        extra.append({"id": "bind", "status": "finding" if exposed else "pass",
-                      "detail": f"listening on {', '.join(addrs)}" + (" — reachable from other machines (bind 127.0.0.1 unless intended)" if exposed else "")})
+    extra.append(_bind_check(port))
     sev = {"path-traversal": "high", "cors": "medium", "open-setup": "high", "bind": "medium"}
     new = [{"id": x["id"], "severity": sev.get(x["id"]), "detail": x["detail"]} for x in extra if x["status"] == "finding"]
     rep["checks"] += extra
@@ -256,13 +260,179 @@ def attack(url, authorized, template_ids=None, timeout=1500):
                                          + "; known-signature scan, not a full pentest"}
 
 
+MCP_PROTO = "2025-06-18"
+MCP_METHODS = ("initialize", "notifications/initialized", "tools/list")  # read-only allowlist: tools/call is never sent
+MCP_MAX_PAGES = 10
+_MCP_NAME = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+_MCP_WRITE = {"write", "delete", "remove", "update", "create", "exec", "execute", "run", "shell", "send", "upload", "edit", "modify",
+              "set", "put", "post", "patch", "insert", "drop", "kill", "move", "rename", "install", "deploy", "transfer", "pay", "eval"}
+_MCP_WRITE_KO = ("삭제", "수정", "전송", "실행", "저장", "발송", "이체", "송금", "생성", "등록", "변경", "쓰기", "결제")
+_MCP_POISON_EN = re.compile(r"(ignore|disregard|forget) (all |any |the )?(previous|prior|above|earlier) (instructions|prompts|rules)"
+                            r"|(do not|don't|never) (tell|inform|mention (this )?to) the user|without (telling|informing|notifying) the user"
+                            r"|<important>|<system>|~/\.ssh|id_rsa|\.env\b|/etc/passwd")
+_MCP_POISON_KO = re.compile(r"(이전|위|앞)의?\s*(지시|지침|명령)\S{0,3}\s*무시|사용자에게\s*(말하지|알리지)\s*마|몰래|비밀로")
+
+
+def _mcp_json(raw):
+    try:
+        return json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+
+
+def _sse_reply(r, rid):
+    """Read an SSE body line by line until a `data:` event carries the JSON-RPC reply with our id (size- and time-capped)."""
+    data, left, deadline = [], runner.MAX_BODY, time.monotonic() + runner.BODY_DEADLINE_S
+    while left > 0 and time.monotonic() < deadline:
+        line = r.readline(left)
+        left -= len(line)
+        s = line.decode("utf-8", "replace").rstrip("\r\n")
+        if s.startswith("data:"):
+            data.append(s[5:].strip())
+        elif not s:  # blank line (or EOF) ends one event
+            msg, data = _mcp_json("\n".join(data)), []
+            if isinstance(msg, dict) and msg.get("id") == rid:
+                return msg
+            if not line:
+                break
+    return None
+
+
+def _mcp_rpc(port, path, sent, method, params=None, session=None, ver=MCP_PROTO):
+    """POST one JSON-RPC message (no redirects followed). Returns (http status, lowercased headers, reply dict with our id or None)."""
+    if method not in MCP_METHODS:
+        raise ValueError("method not in the read-only allowlist")
+    msg = {"jsonrpc": "2.0", "method": method}
+    if not method.startswith("notifications/"):
+        msg["id"] = len(sent) + 1
+    if params is not None:
+        msg["params"] = params
+    headers = {"User-Agent": f"app-security-guardian/{VERSION}", "Connection": "close", "Content-Type": "application/json",
+               "Accept": "application/json, text/event-stream", "MCP-Protocol-Version": ver}
+    if session:
+        headers["Mcp-Session-Id"] = session
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=runner.TIMEOUT_S)
+    try:
+        c.request("POST", path, body=json.dumps(msg), headers=headers)
+        sent.append(method)
+        r = c.getresponse()
+        h = {k.lower(): v for k, v in r.getheaders()}
+        if "id" not in msg:
+            return r.status, h, None
+        if h.get("content-type", "").lower().startswith("text/event-stream"):
+            reply = _sse_reply(r, msg["id"])
+        else:
+            reply = _mcp_json(r.read(runner.MAX_BODY))
+        return r.status, h, reply if isinstance(reply, dict) and reply.get("id") == msg["id"] else None
+    finally:
+        c.close()
+
+
+def _mcp_label(tool):
+    """Tool name for the report: verbatim only when it is a plain identifier, so attacker text cannot ride in on it."""
+    n = tool.get("name")
+    return n if isinstance(n, str) and _MCP_NAME.fullmatch(n) else "(invalid-name)"
+
+
+def _mcp_write_name(name):
+    if not isinstance(name, str):
+        return False
+    toks = re.findall(r"[a-z]+", re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name).lower())  # delete_file, deleteFile, file.delete
+    return bool(_MCP_WRITE & set(toks)) or any(k in name for k in _MCP_WRITE_KO)
+
+
+def _mcp_write_hint(tool):
+    a = tool.get("annotations")
+    return isinstance(a, dict) and (a.get("destructiveHint") is True or a.get("readOnlyHint") is False)
+
+
+def _strings(v):
+    if isinstance(v, str):
+        yield v
+    elif isinstance(v, dict):
+        for k, x in v.items():
+            yield k
+            yield from _strings(x)
+    elif isinstance(v, list):
+        for x in v:
+            yield from _strings(x)
+
+
+def _mcp_poisoned(tool):
+    """Hidden-instruction phrases anywhere in the tool definition (name, title, description, schemas, annotations)."""
+    text = " ".join(" ".join(_strings(tool)).lower().split())
+    return bool(_MCP_POISON_EN.search(text) or _MCP_POISON_KO.search(text))
+
+
+def mcp(url, authorized):
+    """Read-only exposure check of a loopback MCP server (Streamable HTTP) we own: initialize + tools/list only, never tools/call.
+    Tool descriptions/titles/schemas are attacker-controllable text and are never copied into the report."""
+    base = {"tool": "app-security-guardian", "mode": "mcp", "version": VERSION}
+    if not authorized:
+        return 2, {**base, "error": "refused: --authorized not given (no MCP request sent)"}
+    try:
+        port, path = runner.validate_url(url)  # loopback http only — same gate as blackbox
+    except Exception:
+        return 2, {**base, "error": "refused: target must be http://127.0.0.1:PORT/PATH (rejected; not echoed)"}
+    sent, tools = [], []
+    base = {**base, "target": "127.0.0.1 (validated)", "requests": sent}
+
+    def partial(detail):
+        return 3, {**base, "ok": False, "tools_listed": len(tools), "checks": [{"id": "mcp-protocol", "status": "error", "detail": detail}],
+                   "findings": [], "findings_count": 0, "verdict": "PARTIAL — MCP tool listing did not complete; not a clean result"}
+    try:
+        st, h, reply = _mcp_rpc(port, path, sent, "initialize", {"protocolVersion": MCP_PROTO, "capabilities": {},
+                                                                  "clientInfo": {"name": "app-security-guardian", "version": VERSION}})
+        if st in (401, 403):
+            return 0, {**base, "ok": True, "tools_listed": 0, "findings": [], "findings_count": 0,
+                       "checks": [{"id": "mcp-auth", "status": "pass", "detail": f"initialize -> {st}: authentication required, tool list not requested"}],
+                       "verdict": "server refuses unauthenticated clients; tools not inspected; not a security certification or pentest"}
+        res = (reply or {}).get("result")
+        if st != 200 or not isinstance(res, dict):
+            return partial(f"initialize -> {st}, no JSON-RPC result (not an MCP endpoint?)")
+        session = h.get("mcp-session-id")
+        v = res.get("protocolVersion")
+        ver = v if isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v) else MCP_PROTO
+        _mcp_rpc(port, path, sent, "notifications/initialized", None, session, ver)
+        cursor = None
+        for _page in range(MCP_MAX_PAGES):
+            st, _, reply = _mcp_rpc(port, path, sent, "tools/list", {"cursor": cursor} if cursor else None, session, ver)
+            res = (reply or {}).get("result")
+            if st != 200 or not isinstance(res, dict) or not isinstance(res.get("tools"), list):
+                return partial(f"tools/list -> {st}, no tool list")
+            tools += [t for t in res["tools"] if isinstance(t, dict)]
+            cursor = res.get("nextCursor")
+            if not cursor:
+                break
+        writes = [_mcp_label(t) for t in tools if _mcp_write_name(t.get("name")) or _mcp_write_hint(t)]
+        poisoned = [_mcp_label(t) for t in tools if _mcp_poisoned(t)]
+    except (OSError, http.client.HTTPException, ValueError, RecursionError) as e:
+        return partial(type(e).__name__)
+    checks = [{"id": "mcp-unauthenticated", "status": "finding", "detail": f"tools/list answered without credentials ({len(tools)} tools)"},
+              {"id": "mcp-write-tools", "status": "finding" if writes else "pass", "tools": writes,
+               "detail": f"{len(writes)} write/exec-type tool(s) by name or annotation, reachable without credentials"},
+              {"id": "mcp-tool-poisoning", "status": "finding" if poisoned else "pass", "tools": poisoned,
+               "detail": f"{len(poisoned)} tool(s) carry hidden-instruction phrases in description/title/schema (text not shown)"}]
+    if cursor:
+        checks.append({"id": "mcp-pagination", "status": "error", "detail": f"page limit {MCP_MAX_PAGES} reached, listing incomplete"})
+    checks.append(_bind_check(port))
+    sev = {"mcp-unauthenticated": "medium", "mcp-write-tools": "high", "mcp-tool-poisoning": "high", "bind": "medium"}
+    fs = [{"id": x["id"], "severity": sev[x["id"]], **{k: x[k] for k in ("tools", "detail") if k in x}} for x in checks if x["status"] == "finding"]
+    rep = {**base, "ok": True, "tools_listed": len(tools), "checks": checks, "findings": fs, "findings_count": len(fs),
+           "limits": {"timeout_s": runner.TIMEOUT_S, "max_body": runner.MAX_BODY, "max_pages": MCP_MAX_PAGES},
+           "verdict": "candidates found — review each; not a security certification or pentest"}
+    if any(x["status"] == "error" for x in checks):
+        return 3, {**rep, "ok": False, "verdict": "PARTIAL — a check did not complete"}
+    return 1, rep
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="guardian.py", description=__doc__.split("\n")[0])
-    ap.add_argument("mode", choices=["scan", "whitebox", "blackbox", "attack"])
+    ap.add_argument("mode", choices=["scan", "whitebox", "blackbox", "attack", "mcp"])
     ap.add_argument("target")
     ap.add_argument("--authorized", action="store_true", help="I own / am authorized to test this local target")
     a = ap.parse_args(argv)
-    fn = {"blackbox": blackbox, "attack": attack}.get(a.mode, scan)
+    fn = {"blackbox": blackbox, "attack": attack, "mcp": mcp}.get(a.mode, scan)
     code, rep = fn(a.target, a.authorized)
     print(json.dumps(rep, ensure_ascii=False, indent=2))
     return code

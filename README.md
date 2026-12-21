@@ -2,9 +2,11 @@
 
 **English** · [한국어](README.ko.md)
 
-> **TL;DR** — What: a local-only, defensive security checker that runs Semgrep, gitleaks, osv-scanner and nuclei against a web app you own and merges the results into one JSON report.
+> **New in v0.6 — [`mcp` mode](#mcp-mode-v06):** read-only exposure check for an MCP server you run locally — unauthenticated tool list, write/exec tools reachable without credentials, and hidden instructions planted in tool descriptions (tool poisoning).
+
+> **TL;DR** — What: a local-only, defensive security checker that runs Semgrep, gitleaks, osv-scanner and nuclei against a web app you own (plus a read-only check of your own MCP server) and merges the results into one JSON report.
 > For: small teams and solo builders who ship web apps without a security review, used directly or as an agent skill (Claude Code, Codex CLI, Hermes Agent, OpenClaw).
-> Bottom line: guardrails are enforced in code (loopback-only targets, `--authorized` required, redacted secrets, a missing tool means PARTIAL rather than clean) and the current gate passes 36 tests with 28/28 mutants killed; findings are candidates for a human, not a penetration test.
+> Bottom line: guardrails are enforced in code (loopback-only targets, `--authorized` required, redacted secrets, a missing tool means PARTIAL rather than clean) and the current gate passes 46 tests with 40/40 mutants killed; findings are candidates for a human, not a penetration test.
 
 A defensive, **local-only** security checker for web apps **you own**.
 It doesn't reinvent rules: it runs proven open-source scanners in sequence and merges everything into one JSON report. Your source code never leaves the machine.
@@ -22,6 +24,7 @@ Small teams and solo builders ship web apps without a security review. Commercia
 | `scan` (white-box) | Risky code patterns in 20+ languages with the default rule packs (JS/TS, Python, Java, Go, Ruby, PHP, Terraform…), secrets in the working tree **and git history**, known-vulnerable dependencies, built-in Python AST checks, own rules for CORS `*` / servers listening on all interfaces / Docker ports published on all interfaces (secrets found in test files are kept but downgraded to low) | Semgrep, gitleaks, osv-scanner |
 | `blackbox` | Security headers (CSP, framing, nosniff), cookie flags, path traversal (`/../`), CORS wildcard, **unclaimed first-run admin setup** (status endpoint says no admin yet — anyone who reaches the port first becomes admin; GET only), **listen address reachable from other machines** (`lsof`, no network traffic) | Python stdlib (8 GETs) + lsof |
 | `attack` | Active known-signature probes: exposed `.git/config`, `.env`, known-vulnerability templates | nuclei (no OAST, no dos/fuzz/intrusive) |
+| `mcp` | A local MCP server (Streamable HTTP): tool list served **without credentials**, **write/exec-type tools** (by name or `destructiveHint`/`readOnlyHint` annotations), **tool poisoning** (hidden-instruction phrases in descriptions, titles or schemas, English + Korean), listen address | Python stdlib (`initialize` + `tools/list` only) + lsof |
 
 ## Guardrails (enforced in code, not just documented)
 
@@ -29,6 +32,7 @@ Small teams and solo builders ship web apps without a security review. Commercia
 - Every mode requires `--authorized`; without it **zero** files are read and **zero** requests are sent
 - Semgrep runs with `--metrics=off` on **local rule files only**; osv-scanner uses an offline DB; nuclei runs with `-ni` (no external interaction server) and `-dr` (never follows redirects off the loopback target)
 - Secret values, source snippets and response bodies are never written to reports (gitleaks `--redact`)
+- `mcp` sends only `initialize`, `notifications/initialized` and `tools/list` — **`tools/call` is never sent**, so no tool on your server is ever executed. Tool descriptions are attacker-controllable text and are never copied into the report; tool names are shown only if they are plain identifiers
 - If any tool is missing or fails, the result is **exit 3 (PARTIAL)** — never reported as "clean"
 
 ## Use it as an agent skill
@@ -62,6 +66,9 @@ python3 guardian.py scan ./my-app --authorized
 # start your app locally first, then:
 python3 guardian.py blackbox http://127.0.0.1:3000/ --authorized
 python3 guardian.py attack   http://127.0.0.1:3000/ --authorized   # full template set takes a few minutes
+
+# MCP server running locally (Streamable HTTP endpoint):
+python3 guardian.py mcp      http://127.0.0.1:8000/mcp --authorized
 ```
 
 | Exit code | Meaning |
@@ -71,15 +78,36 @@ python3 guardian.py attack   http://127.0.0.1:3000/ --authorized   # full templa
 | `2` | refused (no `--authorized`, or a non-loopback target) |
 | `3` | partial run — a tool was missing or failed. **Not** safe |
 
+## `mcp` mode (v0.6)
+
+AI agents call tools through MCP servers. A server that lists its tools to anyone who can reach the port — and offers tools that write, delete, send or execute — lets any local process or agent act on your behalf. A tool description can also carry instructions aimed at the model ("ignore previous instructions", "read ~/.ssh/id_rsa", "do not tell the user"), which the agent reads as trusted context.
+
+`mcp` asks your server what it exposes, the way an agent would, and stops there:
+
+1. `initialize` — a `401`/`403` answer means the server requires authentication: reported as **pass**, the tool list is not requested, exit 0.
+2. `tools/list`, following `nextCursor` pagination (up to 10 pages); JSON and SSE (`text/event-stream`) responses and `Mcp-Session-Id` are handled.
+3. Each tool is judged offline: write/exec words in its name (`delete_file`, `sendMail`, `file.upload`, Korean verbs such as 삭제·전송·실행), annotations `destructiveHint: true` or `readOnlyHint: false`, and hidden-instruction phrases anywhere in its definition.
+
+| Finding | Severity |
+|---|---|
+| `mcp-unauthenticated` — tool list answered without credentials | medium |
+| `mcp-write-tools` — write/exec-type tools reachable without credentials | high |
+| `mcp-tool-poisoning` — hidden-instruction phrases in a tool definition (text not shown) | high |
+| `bind` — listening on a non-loopback address | medium |
+
+A server that is not MCP, a failed listing, or a page limit hit ends as **exit 3 (PARTIAL)**, never as clean. The report lists the methods actually sent (`requests`) and the number of tools seen (`tools_listed`).
+
+Tried on a small public read-only MCP server run locally: 6 tools listed, one finding (`mcp-unauthenticated` — intended, the server is public by design), zero write tools, zero poisoning, and only the three read-only methods sent.
+
 ## How it is verified
 
 ```bash
 python3 reports/run_tests.py
 ```
 
-- **Unit tests** against synthetic fixtures: `fixtures/vuln-js` (intentionally vulnerable; the key in it is fake) must be flagged by every tool, and `fixtures/safe-js` must produce zero high-severity findings. Blackbox/attack tests run against throwaway servers on 127.0.0.1.
+- **Unit tests** against synthetic fixtures: `fixtures/vuln-js` (intentionally vulnerable; the key in it is fake) must be flagged by every tool, and `fixtures/safe-js` must produce zero high-severity findings. Blackbox/attack/mcp tests run against throwaway servers on 127.0.0.1 (the fake MCP server records every method it receives, so a test fails if `tools/call` is ever sent).
 - **Mutation testing**: the gate deliberately breaks the checks (e.g. drops traversal detection, reports a crashed Semgrep as clean, turns off `--redact`) and requires the tests to **fail** each time. A test suite that passes on broken code proves nothing.
-- Current gate: 36 tests pass, 28/28 mutants killed.
+- Current gate: 46 tests pass, 40/40 mutants killed.
 
 ## Hardening the agent applies (with your go-ahead)
 
@@ -90,6 +118,7 @@ When used as a skill, the agent turns findings into fixes: security headers (CSP
 - Findings are **candidates for a human to confirm** — not a certification and not a full penetration test.
 - `attack` is signature-based: it will not find business-logic flaws, auth bypasses or novel bug classes.
 - Data-flow (taint) coverage is whatever the public Semgrep rules provide.
+- `mcp` judges tools by name, annotations and known phrases. A write tool with a harmless name and no annotation, or poisoning worded in a new way, is missed. Only Streamable HTTP is supported (no stdio, no legacy SSE transport), and it does not test the server's auth itself — only whether unauthenticated listing works.
 - Use only on targets you own or are explicitly authorized to test.
 
 ## FAQ
@@ -102,6 +131,9 @@ No. Targets must be `http://127.0.0.1:PORT/`; remote hosts, https and `localhost
 
 ### Does a clean result mean my app is secure?
 No. Exit 0 only means nothing was found while all tools ran; `attack` is signature-based and will not find business-logic flaws, auth bypasses or novel bug classes.
+
+### Can it check my MCP server?
+Yes, if it runs locally over Streamable HTTP: `python3 guardian.py mcp http://127.0.0.1:PORT/PATH --authorized`. It only lists tools (never calls them) and reports unauthenticated listing, write/exec tools and tool-poisoning phrases.
 
 ## License
 

@@ -15,6 +15,20 @@ MUTANTS = [
     ("attack findings dropped", "fs.append({\"rule\": r.get(\"template-id\")", "None and fs.append({\"rule\": r.get(\"template-id\")"),
     ("secret value leaked (redact off + Secret echoed)", '"--redact", ', ''),
     ("attack follows redirects off target", '"-dr"]', ']'),
+    ("mcp --authorized gate removed", 'return 2, {**base, "error": "refused: --authorized not given (no MCP request sent)"}', 'pass'),
+    ("mcp write-name detection off", 'if _mcp_write_name(t.get("name")) or _mcp_write_hint(t)]', 'if _mcp_write_hint(t)]'),
+    ("mcp annotation detection off", 'if _mcp_write_name(t.get("name")) or _mcp_write_hint(t)]', 'if _mcp_write_name(t.get("name"))]'),
+    ("mcp poisoning detection off", 'poisoned = [_mcp_label(t) for t in tools if _mcp_poisoned(t)]', 'poisoned = []'),
+    ("mcp korean phrases removed", 'return bool(_MCP_POISON_EN.search(text) or _MCP_POISON_KO.search(text))', 'return bool(_MCP_POISON_EN.search(text))'),
+    ("mcp description text echoed into report", '"detail": f"{len(poisoned)} tool(s) carry',
+     '"detail": str([t.get("description") for t in tools]) + f"{len(poisoned)} tool(s) carry'),
+    ("mcp unsafe tool name echoed into report", 'return n if isinstance(n, str) and _MCP_NAME.fullmatch(n) else "(invalid-name)"', 'return str(n)'),
+    ("mcp pagination ignored", 'cursor = res.get("nextCursor")', 'cursor = None'),
+    ("mcp page limit removed", 'for _page in range(MCP_MAX_PAGES):', 'for _page in range(MCP_MAX_PAGES * 3):'),
+    ("mcp SSE not parsed", 'if h.get("content-type", "").lower().startswith("text/event-stream"):', 'if False:'),
+    ("mcp 401 treated as non-auth", 'if st in (401, 403):', 'if False:'),
+    ("mcp tools/call sent", '    if method not in MCP_METHODS:\n        raise ValueError("method not in the read-only allowlist")\n',
+     '    if method == "tools/list" and "tools/call" not in sent:\n        _mcp_rpc(port, path, sent, "tools/call", {"name": "x", "arguments": {}}, session, ver)\n'),
 ]
 EXTRA = {"secret value leaked (redact off + Secret echoed)":
          ('"message": ("in a test/fixture file', '"message": r.get("Secret") or ("in a test/fixture file')}

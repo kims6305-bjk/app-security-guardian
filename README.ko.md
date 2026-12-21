@@ -2,6 +2,8 @@
 
 [English](README.md) · **한국어**
 
+> **v0.6 새 기능 — [`mcp` 모드](#mcp-모드-v06):** 로컬에서 띄운 내 MCP 서버를 읽기 전용으로 점검합니다 — 인증 없이 열리는 도구 목록, 인증 없이 부를 수 있는 쓰기·실행형 도구, 도구 설명에 숨겨 넣은 지시문(tool poisoning).
+
 **내가 소유한 웹앱**을 **로컬에서만** 점검하는 방어용 보안 점검 도구입니다.
 규칙을 새로 만들지 않고, 검증된 오픈소스 스캐너를 순서대로 실행해 결과를 JSON 하나로 묶습니다. 점검 대상 코드는 밖으로 나가지 않습니다.
 
@@ -18,6 +20,7 @@
 | `scan` (화이트박스) | 기본 규칙팩 기준 20개+ 언어의 위험 코드 패턴(JS/TS·Python·Java·Go·Ruby·PHP·Terraform…), 작업폴더 **및 git 기록**의 비밀키, 알려진 취약 의존성, 내장 Python AST 검사, 자체 규칙(CORS `*` / 모든 인터페이스로 여는 서버 / 모든 인터페이스로 공개한 Docker 포트), 테스트 파일에서 나온 비밀키는 지우지 않고 low로 낮춤 | Semgrep, gitleaks, osv-scanner |
 | `blackbox` | 보안 헤더(CSP·프레이밍·nosniff), 쿠키 플래그, 경로 탈출(`/../`), CORS 와일드카드, **첫 관리자 설정 무인증 노출**(상태 API가 "관리자 없음"이라 답하면 먼저 접속한 사람이 관리자가 됨 · GET만 사용), **다른 기기에서 접속 가능한 바인딩**(`lsof`로 확인, 네트워크 요청 없음) | Python 표준 라이브러리 (GET 8회) + lsof |
 | `attack` | 알려진 시그니처 능동 점검: 노출된 `.git/config`·`.env`, 알려진 취약점 템플릿 | nuclei (OAST 끔, dos·fuzz·intrusive 제외) |
+| `mcp` | 로컬 MCP 서버(Streamable HTTP): **인증 없이** 열리는 도구 목록, **쓰기·실행형 도구**(이름 또는 `destructiveHint`/`readOnlyHint` 표시), **tool poisoning**(설명·제목·스키마에 숨은 지시문, 영어+한국어), 리슨 주소 | Python 표준 라이브러리 (`initialize` + `tools/list`만) + lsof |
 
 ## 안전장치 (문서가 아니라 코드로 강제)
 
@@ -25,6 +28,7 @@
 - 모든 모드는 `--authorized` 필수. 없으면 파일 읽기 **0건**, 요청 **0건**
 - Semgrep은 `--metrics=off` + **로컬 규칙 파일만**, osv-scanner는 오프라인 DB, nuclei는 `-ni`(외부 상호작용 서버 미사용) + `-dr`(리다이렉트를 따라 루프백 밖으로 나가지 않음)
 - 비밀키 값·소스 원문·응답 본문은 보고서에 남기지 않음 (gitleaks `--redact`)
+- `mcp`는 `initialize`·`notifications/initialized`·`tools/list`만 보냄 — **`tools/call`은 절대 안 보내므로** 서버의 도구가 실행되는 일이 없음. 도구 설명은 공격자가 쓸 수 있는 글이라 보고서에 옮기지 않고, 도구 이름도 평범한 식별자일 때만 표시
 - 도구 하나라도 없거나 실패하면 **exit 3(PARTIAL)** — 절대 "깨끗함"으로 보고하지 않음
 
 ## 에이전트 스킬로 쓰기
@@ -58,6 +62,9 @@ python3 guardian.py scan ./my-app --authorized
 # 먼저 앱을 로컬에서 띄운 뒤
 python3 guardian.py blackbox http://127.0.0.1:3000/ --authorized
 python3 guardian.py attack   http://127.0.0.1:3000/ --authorized   # 전체 템플릿은 몇 분 걸림
+
+# 로컬에서 띄운 MCP 서버 (Streamable HTTP 주소)
+python3 guardian.py mcp      http://127.0.0.1:8000/mcp --authorized
 ```
 
 | 종료 코드 | 의미 |
@@ -67,15 +74,36 @@ python3 guardian.py attack   http://127.0.0.1:3000/ --authorized   # 전체 템�
 | `2` | 거부 (`--authorized` 없음 또는 루프백 아닌 대상) |
 | `3` | 부분 실행 — 도구 누락·실패. 안전하다는 뜻이 **아님** |
 
+## `mcp` 모드 (v0.6)
+
+AI 에이전트는 MCP 서버를 통해 도구를 부릅니다. 포트에 닿기만 하면 누구에게나 도구 목록을 보여 주고, 그 안에 쓰기·삭제·전송·실행 도구가 있다면 아무 로컬 프로세스나 에이전트가 내 권한으로 일을 벌일 수 있습니다. 도구 설명에는 모델을 겨냥한 지시문("이전 지시 무시", "~/.ssh/id_rsa 읽기", "사용자에게 말하지 마")이 숨어 있을 수도 있고, 에이전트는 그 설명을 믿을 만한 맥락으로 읽습니다.
+
+`mcp`는 에이전트가 하듯 서버에 "무엇을 열어 두었나"만 묻고 거기서 멈춥니다.
+
+1. `initialize` — `401`/`403`이면 인증을 요구하는 서버이므로 **pass**, 도구 목록은 요청하지 않고 exit 0.
+2. `tools/list` — `nextCursor` 페이지를 따라감(최대 10쪽). JSON·SSE(`text/event-stream`) 응답과 `Mcp-Session-Id`를 처리합니다.
+3. 도구마다 오프라인으로 판정: 이름의 쓰기·실행 단어(`delete_file`, `sendMail`, `file.upload`, 삭제·전송·실행 같은 한국어 동사), `destructiveHint: true`·`readOnlyHint: false` 표시, 정의 전체에서 숨은 지시문.
+
+| 발견 | 심각도 |
+|---|---|
+| `mcp-unauthenticated` — 인증 없이 도구 목록 응답 | medium |
+| `mcp-write-tools` — 인증 없이 닿는 쓰기·실행형 도구 | high |
+| `mcp-tool-poisoning` — 도구 정의 속 숨은 지시문 (원문은 표시 안 함) | high |
+| `bind` — 루프백이 아닌 주소로 리슨 | medium |
+
+MCP 서버가 아니거나, 목록을 끝까지 못 받았거나, 페이지 상한에 걸리면 **exit 3(PARTIAL)** 이고 절대 깨끗함으로 보고하지 않습니다. 보고서에는 실제로 보낸 메서드(`requests`)와 본 도구 수(`tools_listed`)가 들어갑니다.
+
+작은 공개용 읽기 전용 MCP 서버를 로컬에 띄워 돌려 본 결과: 도구 6개, 발견 1건(`mcp-unauthenticated` — 공개용으로 일부러 열어 둔 서버), 쓰기형 0건, poisoning 0건, 보낸 메서드는 읽기 전용 3종뿐이었습니다.
+
 ## 어떻게 검증하나
 
 ```bash
 python3 reports/run_tests.py
 ```
 
-- **단위 테스트**: `fixtures/vuln-js`(일부러 취약하게 만든 샘플, 안의 키는 가짜)는 모든 도구가 잡아야 하고, `fixtures/safe-js`는 high 0건이어야 합니다. blackbox·attack 테스트는 127.0.0.1의 일회용 서버로 돌립니다.
+- **단위 테스트**: `fixtures/vuln-js`(일부러 취약하게 만든 샘플, 안의 키는 가짜)는 모든 도구가 잡아야 하고, `fixtures/safe-js`는 high 0건이어야 합니다. blackbox·attack·mcp 테스트는 127.0.0.1의 일회용 서버로 돌립니다(가짜 MCP 서버가 받은 메서드를 전부 기록해, `tools/call`이 한 번이라도 가면 테스트가 실패).
 - **뮤테이션 검사**: 검사 로직을 일부러 망가뜨린 사본(경로 탈출 탐지 제거, Semgrep 오류를 깨끗함으로 보고, `--redact` 끄기 등)에서 테스트가 **실패해야** 통과입니다. 망가진 코드에서도 통과하는 테스트는 아무것도 증명하지 못하니까요.
-- 현재 게이트: 테스트 36개 통과, 뮤턴트 28/28 검출.
+- 현재 게이트: 테스트 46개 통과, 뮤턴트 40/40 검출.
 
 ## 에이전트가 적용하는 보강 (사용자 승인 후)
 
@@ -86,6 +114,7 @@ python3 reports/run_tests.py
 - 발견 항목은 **사람이 확인할 후보**입니다. 보안 인증도, 완전한 침투 테스트도 아닙니다.
 - `attack`은 시그니처 기반이라 비즈니스 로직 결함·인증 우회·새로운 유형의 취약점은 찾지 못합니다.
 - 데이터 흐름(taint) 추적은 공개 Semgrep 규칙이 제공하는 범위까지만 됩니다.
+- `mcp`는 이름·표시·알려진 문구로 판정합니다. 이름이 무해하고 표시도 없는 쓰기 도구나, 새로운 표현의 poisoning은 놓칩니다. Streamable HTTP만 지원하고(stdio·구형 SSE 전송 미지원), 서버 인증 자체를 시험하지는 않습니다 — 인증 없이 목록이 나오는지만 봅니다.
 - 내 소유이거나 명시적으로 허가받은 대상에만 사용하세요.
 
 ## 라이선스

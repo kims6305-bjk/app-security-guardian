@@ -1,6 +1,6 @@
 ---
 name: app-security-guardian
-description: Local security check for a web app the user owns — white-box source scan (Semgrep, gitleaks, osv-scanner), black-box response check (headers, cookies, path traversal, CORS) and signature-based active check (nuclei) against http://127.0.0.1 only. Use when the user asks to security-check, audit or harden their own app, find leaked API keys, or check vulnerable dependencies. Not for third-party or remote sites.
+description: Local security check for a web app the user owns — white-box source scan (Semgrep, gitleaks, osv-scanner), black-box response check (headers, cookies, path traversal, CORS) signature-based active check (nuclei), and a read-only MCP server exposure check (unauthenticated tool list, write/exec tools, tool poisoning) against http://127.0.0.1 only. Use when the user asks to security-check, audit or harden their own app, find leaked API keys, check vulnerable dependencies, or check their own MCP server. Not for third-party or remote sites.
 ---
 
 # app-security-guardian
@@ -46,7 +46,13 @@ Python 3.9+ stdlib only. After setup, scans run offline (Semgrep `--metrics=off`
    ```
    Uses nuclei http templates, with dos, fuzz and intrusive tags excluded. Finds exposed `.git/config`, `.env` and known-CVE signatures.
 
-4. **Stop the local server** you started.
+4. **MCP server check** (if the user runs an MCP server over Streamable HTTP):
+   ```bash
+   python3 guardian.py mcp http://127.0.0.1:8000/mcp --authorized
+   ```
+   Sends only `initialize` + `tools/list` (never `tools/call`). Reports unauthenticated tool listing, write/exec tools (by name or `destructiveHint`/`readOnlyHint`), and tool-poisoning phrases. A 401/403 on `initialize` is a pass. Fixes to suggest: require auth on the endpoint, remove or gate write tools, rewrite poisoned descriptions.
+
+5. **Stop the local server** you started.
 
 ## Exit codes
 
