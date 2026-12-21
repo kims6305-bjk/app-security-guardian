@@ -2,7 +2,7 @@
 
 **English** · [한국어](README.ko.md)
 
-> **New in v0.6 — [`mcp` mode](#mcp-mode-v06):** read-only exposure check for an MCP server you run locally — unauthenticated tool list, write/exec tools reachable without credentials, and hidden instructions planted in tool descriptions (tool poisoning).
+> **New in v0.6 — [`mcp` mode](#mcp-mode-v06):** read-only exposure check for an MCP server you run locally — unauthenticated tool list, write/exec tools reachable without credentials, and hidden instructions planted in tool descriptions (tool poisoning). All versions: [CHANGELOG](CHANGELOG.md).
 
 > **TL;DR** — What: a local-only, defensive security checker that runs Semgrep, gitleaks, osv-scanner and nuclei against a web app you own (plus a read-only check of your own MCP server) and merges the results into one JSON report.
 > For: small teams and solo builders who ship web apps without a security review, used directly or as an agent skill (Claude Code, Codex CLI, Hermes Agent, OpenClaw).
