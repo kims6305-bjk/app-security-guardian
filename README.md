@@ -6,7 +6,7 @@
 
 > **TL;DR** — What: a local-only, defensive security checker that runs Semgrep, gitleaks, osv-scanner and nuclei against a web app you own (plus a read-only check of your own MCP server) and merges the results into one JSON report.
 > For: small teams and solo builders who ship web apps without a security review, used directly or as an agent skill (Claude Code, Codex CLI, Hermes Agent, OpenClaw).
-> Bottom line: guardrails are enforced in code (loopback-only targets, `--authorized` required, redacted secrets, a missing tool means PARTIAL rather than clean) and the current gate passes 46 tests with 40/40 mutants killed; findings are candidates for a human, not a penetration test.
+> Bottom line: guardrails are enforced in code (loopback-only targets, `--authorized` required, redacted secrets, a missing tool means PARTIAL rather than clean) and the current gate passes 49 tests with 43/43 mutants killed; findings are candidates for a human, not a penetration test.
 
 A defensive, **local-only** security checker for web apps **you own**.
 It doesn't reinvent rules: it runs proven open-source scanners in sequence and merges everything into one JSON report. Your source code never leaves the machine.
@@ -31,6 +31,8 @@ Small teams and solo builders ship web apps without a security review. Commercia
 - Targets must be **`http://127.0.0.1:PORT/`** — remote hosts, https and `localhost` aliases are refused (exit 2)
 - Every mode requires `--authorized`; without it **zero** files are read and **zero** requests are sent
 - Semgrep runs with `--metrics=off` on **local rule files only**; osv-scanner uses an offline DB; nuclei runs with `-ni` (no external interaction server) and `-dr` (never follows redirects off the loopback target)
+- On macOS, nuclei also runs inside `sandbox-exec`: the OS blocks every connection except the target port. Elsewhere only the flags above apply, and the report says `network_jail: false`
+- `attack` counts failed requests; if more than 5% fail, or the app does not answer, the result is **exit 3 (PARTIAL)**
 - Secret values, source snippets and response bodies are never written to reports (gitleaks `--redact`)
 - `mcp` sends only `initialize`, `notifications/initialized` and `tools/list` — **`tools/call` is never sent**, so no tool on your server is ever executed. Tool descriptions are attacker-controllable text and are never copied into the report; tool names are shown only if they are plain identifiers
 - If any tool is missing or fails, the result is **exit 3 (PARTIAL)** — never reported as "clean"
@@ -107,7 +109,7 @@ python3 reports/run_tests.py
 
 - **Unit tests** against synthetic fixtures: `fixtures/vuln-js` (intentionally vulnerable; the key in it is fake) must be flagged by every tool, and `fixtures/safe-js` must produce zero high-severity findings. Blackbox/attack/mcp tests run against throwaway servers on 127.0.0.1 (the fake MCP server records every method it receives, so a test fails if `tools/call` is ever sent).
 - **Mutation testing**: the gate deliberately breaks the checks (e.g. drops traversal detection, reports a crashed Semgrep as clean, turns off `--redact`) and requires the tests to **fail** each time. A test suite that passes on broken code proves nothing.
-- Current gate: 46 tests pass, 40/40 mutants killed.
+- Current gate: 49 tests pass, 43/43 mutants killed.
 
 ## Hardening the agent applies (with your go-ahead)
 
@@ -117,6 +119,7 @@ When used as a skill, the agent turns findings into fixes: security headers (CSP
 
 - Findings are **candidates for a human to confirm** — not a certification and not a full penetration test.
 - `attack` is signature-based: it will not find business-logic flaws, auth bypasses or novel bug classes.
+- `attack` sends about 17,000 requests, including POSTs. Run it against a throwaway copy, not an instance holding real data. A server with a tiny accept queue (Python's `http.server` defaults to 5) refuses most of them and ends as PARTIAL; raise `request_queue_size` and rerun.
 - Data-flow (taint) coverage is whatever the public Semgrep rules provide.
 - `mcp` judges tools by name, annotations and known phrases. A write tool with a harmless name and no annotation, or poisoning worded in a new way, is missed. Only Streamable HTTP is supported (no stdio, no legacy SSE transport), and it does not test the server's auth itself — only whether unauthenticated listing works.
 - Use only on targets you own or are explicitly authorized to test.

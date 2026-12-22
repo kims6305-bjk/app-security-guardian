@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import origin, runner  # noqa: E402
 
-VERSION = "0.6.0"
+VERSION = "0.6.1"
 RULES = [os.path.join(HERE, "rules", f"p-{p}.yml") for p in ("default", "javascript", "nodejs", "xss", "secrets", "python")] + \
         [os.path.join(HERE, "rules", "guardian-custom.yml")]  # ours: CORS *, listen on all interfaces, compose port on all interfaces
 EXCLUDE = ["node_modules", "upstream", ".git", "venv", ".venv", "dist", "build", "*.bak.*", "*.min.js"]
@@ -226,6 +226,29 @@ def blackbox(url, authorized):
 NUCLEI_SEV = {"critical": "high", "high": "high", "medium": "medium", "low": "low", "info": "low"}
 
 
+SANDBOX = "/usr/bin/sandbox-exec"
+
+
+def _jail(port):
+    """Command prefix: the kernel lets the child connect to this one loopback port and nowhere else."""
+    # ponytail: macOS only (deprecated by Apple but shipped); elsewhere only nuclei's own flags hold, and the report says so
+    if sys.platform != "darwin":
+        return []
+    return [SANDBOX, "-p", "(version 1)(allow default)(deny network-outbound)"
+            f'(allow network-outbound (remote ip "localhost:{port}"))']
+
+
+def _nuclei_stats(err):
+    """(requests, errors) from the last -stats-json line on stderr; (0, 0) when there is none."""
+    for line in reversed(err.splitlines()):
+        try:
+            s = json.loads(line)
+            return int(s["requests"]), int(s["errors"])
+        except (ValueError, KeyError, TypeError):
+            continue
+    return 0, 0
+
+
 def attack(url, authorized, template_ids=None, timeout=1500):
     """Active DAST with nuclei templates against a loopback app we own. No OAST callbacks (-ni), http only,
     dos/fuzz/intrusive tags excluded, no redirects, no update check. Payload/response bodies are not reported."""
@@ -233,17 +256,23 @@ def attack(url, authorized, template_ids=None, timeout=1500):
     if not authorized:
         return 2, {**base, "error": "refused: --authorized not given (no request sent)"}
     try:
-        runner.validate_url(url)  # loopback http only — same gate as blackbox
+        port, _ = runner.validate_url(url)  # loopback http only — same gate as blackbox
     except Exception:
         return 2, {**base, "error": "refused: target must be http://127.0.0.1:PORT/ (rejected; not echoed)"}
     if not shutil.which("nuclei"):
         return 3, {**base, "error": "nuclei not installed (brew install nuclei && nuclei -update-templates)"}
     cmd = ["nuclei", "-u", url, "-jsonl", "-silent", "-ni", "-duc", "-pt", "http", "-etags", "dos,fuzz,intrusive",
            "-rl", "100", "-timeout", "5", "-retries", "0", "-omit-raw", "-no-color",
+           "-nmhe", "-stats", "-stats-json", "-stats-interval", "5",  # never drop the app silently after 30 errors; count them instead
            "-dr"]  # no redirects: 1.8k templates set redirects:true and would follow the app off 127.0.0.1
     if template_ids:
         cmd += ["-id", ",".join(template_ids)]
-    rc, out, err = _run(cmd, timeout=timeout)
+    jail = _jail(port)
+    base["network_jail"] = bool(jail)
+    # fail in 0s with the reason; without this the error count below still says PARTIAL, but only after a full 150s scan
+    if _run(jail + ["curl", "-s", "-o", os.devnull, "-m", "10", "--noproxy", "*", url], timeout=20)[0] != 0:
+        return 3, {**base, "ok": False, "error": "target not reachable from the network jail", "verdict": "PARTIAL — attack scan did not run"}
+    rc, out, err = _run(jail + cmd, timeout=timeout)
     if rc != 0:
         return 3, {**base, "ok": False, "error": f"nuclei exit {rc}: {err[-200:]}", "verdict": "PARTIAL — attack scan did not finish"}
     fs = []
@@ -255,7 +284,13 @@ def attack(url, authorized, template_ids=None, timeout=1500):
         info = r.get("info", {})
         fs.append({"rule": r.get("template-id"), "severity": NUCLEI_SEV.get(info.get("severity"), "low"),
                    "name": info.get("name"), "path": (r.get("matched-at") or "").replace(url.rstrip("/"), "") or "/"})
-    return (1 if fs else 0), {**base, "ok": True, "target": "127.0.0.1 (validated)", "findings_count": len(fs), "findings": fs,
+    sent, errors = _nuclei_stats(err)
+    base.update(requests=sent, request_errors=errors, target="127.0.0.1 (validated)", findings_count=len(fs), findings=fs)
+    # ponytail: 5% cut; measured 0.3% on a healthy app, >90% on one too slow to accept connections
+    if not sent or errors > max(sent * 0.05, 1):
+        return 3, {**base, "ok": False, "error": "too many failed requests (or no statistics)",
+                   "verdict": "PARTIAL — most checks may not have reached the app; findings listed are real candidates, absence is not clean"}
+    return (1 if fs else 0), {**base, "ok": True,
                               "verdict": ("candidates found — reproduce and fix" if fs else "no template matched")
                                          + "; known-signature scan, not a full pentest"}
 

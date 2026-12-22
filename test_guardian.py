@@ -1,6 +1,7 @@
 """Tests for guardian.py (multi-tool scan + extra blackbox probes). Synthetic fixtures only.
 Run: python3 -m unittest -v test_guardian"""
-import contextlib, http.server, io, json, os, threading, unittest
+import contextlib, http.server, io, json, os, sys, threading, unittest
+from unittest import mock
 import guardian
 
 FX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures")
@@ -127,7 +128,8 @@ class BlackboxTests(unittest.TestCase):
         self.assertEqual((sc, sr["findings"]), (0, []))
         self.assertNotIn("repositoryformatversion", str(vr))  # response bodies not reported
 
-    def test_attack_never_follows_redirect_off_target(self):
+    def _attack_redirecting_app(self):
+        """attack() on an app that 302s to another local port. Returns (exit code, requests that got there)."""
         hits = []
         class Off(http.server.BaseHTTPRequestHandler):
             def log_message(self, *a): pass
@@ -143,8 +145,34 @@ class BlackboxTests(unittest.TestCase):
             code, _ = guardian.attack(f"http://127.0.0.1:{app.server_port}/", True, ["wordpress-detect"], timeout=300)
         finally:
             app.shutdown(); off.shutdown()
-        self.assertEqual(code, 0)
-        self.assertEqual(hits, [])
+        return code, hits
+
+    # two layers, each tested with the other one off
+    def test_attack_flags_alone_never_follow_redirect_off_target(self):
+        with mock.patch.object(guardian, "_jail", lambda port: []):
+            self.assertEqual(self._attack_redirecting_app(), (0, []))
+
+    @unittest.skipUnless(sys.platform == "darwin", "sandbox-exec is macOS only")
+    def test_attack_jail_alone_blocks_redirect_off_target(self):
+        run = guardian._run
+        with mock.patch.object(guardian, "_run", lambda cmd, timeout=600: run([c for c in cmd if c != "-dr"], timeout)):
+            self.assertEqual(self._attack_redirecting_app(), (3, []))  # blocked by the kernel = failed requests = PARTIAL
+
+    def test_attack_mostly_failed_requests_is_partial(self):
+        for err, want in (('{"requests":"17659","errors":"53"}', 0), ('{"requests":"17659","errors":"20920"}', 3), ("", 3)):
+            with mock.patch.object(guardian, "_run", lambda cmd, timeout=600, e=err: (0, "", e)):
+                self.assertEqual(guardian.attack("http://127.0.0.1:1/", True)[0], want, err)
+
+    def test_attack_unreachable_or_jail_missing_is_partial(self):
+        app = serve(Safe)
+        url = f"http://127.0.0.1:{app.server_port}/"
+        try:
+            if sys.platform == "darwin":
+                with mock.patch.object(guardian, "SANDBOX", "/nonexistent/sandbox-exec"):
+                    self.assertIn("not reachable", guardian.attack(url, True, ["git-config"])[1].get("error", ""))
+        finally:
+            app.shutdown(); app.server_close()
+        self.assertIn("not reachable", guardian.attack(url, True, ["git-config"])[1].get("error", ""))  # nothing listens there any more
 
     def test_attack_refuses_remote_and_unauthorized(self):
         self.assertEqual(guardian.attack("https://example.com/", True)[0], 2)

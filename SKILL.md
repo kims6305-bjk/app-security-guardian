@@ -44,7 +44,7 @@ Python 3.9+ stdlib only. After setup, scans run offline (Semgrep `--metrics=off`
    ```bash
    python3 guardian.py attack http://127.0.0.1:3000/ --authorized
    ```
-   Uses nuclei http templates, with dos, fuzz and intrusive tags excluded. Finds exposed `.git/config`, `.env` and known-CVE signatures.
+   Uses nuclei http templates, with dos, fuzz and intrusive tags excluded. Finds exposed `.git/config`, `.env` and known-CVE signatures. It sends about 17,000 requests, including POSTs, so run it against a throwaway copy of the app. Exit 3 with a high `request_errors` means the server refused most requests: raise its accept queue (Python: `request_queue_size`) and rerun. Never report that run as clean.
 
 4. **MCP server check** (if the user runs an MCP server over Streamable HTTP):
    ```bash
