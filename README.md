@@ -13,6 +13,15 @@ It doesn't reinvent rules: it runs proven open-source scanners in sequence and m
 
 ![app-security-guardian overview](docs/infographic-en.png)
 
+## How it works at a glance
+
+<img src="docs/tour-en/tour.gif" alt="Guardian: check your own web app — Checks a web app you built, on your own computer, and lists what to fix" width="960">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/tour-en/map-dark.png">
+  <img src="docs/tour-en/map-light.png" alt="Guardian: check your own web app — Checks a web app you built, on your own computer, and lists what to fix">
+</picture>
+
 ## Why
 
 Small teams and solo builders ship web apps without a security review. Commercial scanners are expensive, and "AI pentest agents" that autonomously attack targets are risky to run and legally heavy. Guardian sits in between: one command per angle, safe defaults enforced in code, and results a human can review.

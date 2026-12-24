@@ -1,0 +1,374 @@
+{
+  "title": "Guardian: check your own web app",
+  "tagline": "Checks a web app you built, on your own computer, and lists what to fix",
+  "lang": "en",
+  "zones": [
+    {
+      "id": "start",
+      "name": "Start"
+    },
+    {
+      "id": "mode",
+      "name": "Four checks"
+    },
+    {
+      "id": "engine",
+      "name": "Tools that look"
+    },
+    {
+      "id": "mine",
+      "name": "What gets checked"
+    }
+  ],
+  "parts": [
+    {
+      "id": "cli",
+      "zone": "start",
+      "name": "Command desk",
+      "does": "Runs the check you pick and shows the result as one JSON report",
+      "paths": [
+        "guardian.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "rules",
+      "zone": "start",
+      "name": "Check rules",
+      "does": "Downloads public rules once, then adds a few of its own",
+      "paths": [
+        "fetch_rules.py",
+        "rules/guardian-custom.yml"
+      ],
+      "outside": false
+    },
+    {
+      "id": "scan",
+      "zone": "mode",
+      "name": "Source check",
+      "does": "Takes a code folder and runs four checks one after another",
+      "paths": [
+        "guardian.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "attack",
+      "zone": "mode",
+      "name": "Mock attack check",
+      "does": "Tests whether already known weaknesses work on the app",
+      "paths": [
+        "guardian.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "blackbox",
+      "zone": "mode",
+      "name": "Response check",
+      "does": "Looks at a running app's security headers, cookies and open setup pages",
+      "paths": [
+        "guardian.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "mcp",
+      "zone": "mode",
+      "name": "MCP server check",
+      "does": "Checks whether anyone can see the AI's tool list",
+      "paths": [
+        "guardian.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "ast",
+      "zone": "engine",
+      "name": "Python syntax check",
+      "does": "Reads code without running it and finds risky calls",
+      "paths": [
+        "origin.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "scanners",
+      "zone": "engine",
+      "name": "3 public scanners",
+      "does": "Find risky code, leaked secret keys and vulnerable packages",
+      "paths": [],
+      "outside": true
+    },
+    {
+      "id": "nuclei",
+      "zone": "engine",
+      "name": "nuclei",
+      "does": "Sends the app requests based on a list of known weaknesses",
+      "paths": [],
+      "outside": true
+    },
+    {
+      "id": "gate",
+      "zone": "engine",
+      "name": "Address gatekeeper",
+      "does": "Lets only this computer's address through and checks response headers",
+      "paths": [
+        "runner.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "app",
+      "zone": "mine",
+      "name": "Your web app",
+      "does": "The code folder being checked, and the server running on your computer",
+      "paths": [],
+      "outside": true
+    }
+  ],
+  "links": [
+    {
+      "from": "cli",
+      "to": "scan",
+      "says": "if you pick scan",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "\"mcp\": mcp}.get(a.mode, scan)"
+      }
+    },
+    {
+      "from": "cli",
+      "to": "attack",
+      "says": "if you pick attack",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "\"attack\": attack, \"mcp\": mcp}"
+      }
+    },
+    {
+      "from": "cli",
+      "to": "blackbox",
+      "says": "if you pick blackbox",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "fn = {\"blackbox\": blackbox"
+      }
+    },
+    {
+      "from": "cli",
+      "to": "mcp",
+      "says": "if you pick mcp",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "\"mcp\": mcp}.get(a.mode, scan)"
+      }
+    },
+    {
+      "from": "rules",
+      "to": "scanners",
+      "says": "hands over rules",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "cmd += [\"--config\", r]"
+      }
+    },
+    {
+      "from": "scan",
+      "to": "ast",
+      "says": "hands Python files",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "code, rep = origin.whitebox(root, True)"
+      }
+    },
+    {
+      "from": "scan",
+      "to": "scanners",
+      "says": "runs one by one",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "tools = [_tool(\"semgrep\", _semgrep, root), _tool(\"gitleaks\", _gitleaks, root),"
+      }
+    },
+    {
+      "from": "attack",
+      "to": "nuclei",
+      "says": "runs as a command",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "rc, out, err = _run(jail + cmd, timeout=timeout)"
+      }
+    },
+    {
+      "from": "attack",
+      "to": "gate",
+      "says": "checks address",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "port, _ = runner.validate_url(url)  # loopback http only"
+      }
+    },
+    {
+      "from": "blackbox",
+      "to": "gate",
+      "says": "checks address, GETs",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "code, rep = runner.run(url, authorized)"
+      }
+    },
+    {
+      "from": "mcp",
+      "to": "gate",
+      "says": "checks address",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "port, path = runner.validate_url(url)  # loopback http only"
+      }
+    },
+    {
+      "from": "ast",
+      "to": "app",
+      "says": "reads code",
+      "proof": {
+        "path": "origin.py",
+        "quote": "data = _read_py(path)"
+      }
+    },
+    {
+      "from": "scanners",
+      "to": "app",
+      "says": "scans code",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "rc, out, err = _run(cmd + [root])"
+      }
+    },
+    {
+      "from": "nuclei",
+      "to": "app",
+      "says": "connects to this app",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "cmd = [\"nuclei\", \"-u\", url, \"-jsonl\""
+      }
+    },
+    {
+      "from": "gate",
+      "to": "app",
+      "says": "one GET for headers",
+      "proof": {
+        "path": "runner.py",
+        "quote": "conn.request(\"GET\", path, headers="
+      }
+    },
+    {
+      "from": "mcp",
+      "to": "app",
+      "says": "asks for lists only",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "c.request(\"POST\", path, body=json.dumps(msg), headers=headers)"
+      }
+    },
+    {
+      "from": "blackbox",
+      "to": "app",
+      "says": "checks setup pages etc.",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "st, _, body = _get(port, p)"
+      }
+    }
+  ],
+  "stories": [
+    {
+      "name": "Find risky code",
+      "beats": [
+        {
+          "part": "cli",
+          "text": "You confirm the app is yours and ask for a scan"
+        },
+        {
+          "part": "scan",
+          "text": "The source check starts and calls the tools one by one"
+        },
+        {
+          "part": "scanners",
+          "text": "They look for risky code, leaked keys and weak packages, all on your computer"
+        },
+        {
+          "part": "scan",
+          "text": "Findings are gathered. If a check could not run, it never says clean"
+        },
+        {
+          "part": "cli",
+          "text": "You get one JSON list of things to fix, and a person reviews it"
+        }
+      ]
+    },
+    {
+      "name": "Look at a running app",
+      "beats": [
+        {
+          "part": "cli",
+          "text": "Start the app on your computer and ask for blackbox"
+        },
+        {
+          "part": "blackbox",
+          "text": "It starts a fixed set of checks on the app's responses"
+        },
+        {
+          "part": "gate",
+          "text": "If the address is not 127.0.0.1, it refuses and sends nothing"
+        },
+        {
+          "part": "app",
+          "text": "It reads security headers and cookie settings and reports what is missing"
+        }
+      ]
+    },
+    {
+      "name": "Look into an MCP server",
+      "beats": [
+        {
+          "part": "cli",
+          "text": "Give the address of an MCP server you started and ask for mcp"
+        },
+        {
+          "part": "mcp",
+          "text": "It can only send three kinds of read-only request"
+        },
+        {
+          "part": "app",
+          "text": "It checks if tools are listed without login and if descriptions hide orders"
+        }
+      ]
+    }
+  ],
+  "built": {
+    "files": {
+      "fetch_rules.py": {
+        "at": "fetch_rules.py",
+        "id": "371f47617a0634ec602a47eb75af550ad3cde8d2"
+      },
+      "guardian.py": {
+        "at": "guardian.py",
+        "id": "98724e5fb2bb2032235818e57c4d053602c2094f"
+      },
+      "origin.py": {
+        "at": "origin.py",
+        "id": "e498e1a8bd9d054bd61969714bd4c10f4379f3aa"
+      },
+      "rules/guardian-custom.yml": {
+        "at": "rules/guardian-custom.yml",
+        "id": "bb0b1bfbe275b8515efd40ba0f473f460735097a"
+      },
+      "runner.py": {
+        "at": "runner.py",
+        "id": "8ffbd7ae258daf7f8c537f0935066e02043c344e"
+      }
+    }
+  }
+}

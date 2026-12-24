@@ -9,6 +9,15 @@
 
 ![app-security-guardian 개요](docs/infographic-ko.png)
 
+## 한눈에 보는 동작
+
+<img src="docs/tour/tour.gif" alt="내 웹앱 보안 점검, 가디언 — 내가 만든 웹앱을 내 컴퓨터 안에서만 점검하고, 고칠 후보를 알려 줍니다" width="960">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/tour/map-dark.png">
+  <img src="docs/tour/map-light.png" alt="내 웹앱 보안 점검, 가디언 — 내가 만든 웹앱을 내 컴퓨터 안에서만 점검하고, 고칠 후보를 알려 줍니다">
+</picture>
+
 ## 왜 만들었나
 
 작은 팀·1인 개발자는 보안 점검 없이 웹앱을 배포하기 쉽습니다. 상용 스캐너는 비싸고, 대상을 스스로 공격하는 "AI 침투 테스트 에이전트"는 돌리기 위험하고 법적 부담이 큽니다. 가디언은 그 사이를 노립니다 — 관점별 명령 하나, 코드로 강제된 안전 기본값, 사람이 검토할 수 있는 결과.

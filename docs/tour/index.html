@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>repo-tour</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f4f7f8; --ink: #10222e; --soft: #465a67; --line: #7b8d98; --rule: #cfd9de;
+  --off: #e4eaed; --go: #1f45e0; --on-go: #ffffff; --panel: #ffffff;
+  --z0: #bfe0f5; --z1: #c6e8bf; --z2: #ffe08a; --z3: #fbcabd; --z4: #dccdf5;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1a22; --ink: #edf4f7; --soft: #a9bbc5; --line: #6f8592; --rule: #2a3c48;
+  --off: #1a2a34; --go: #5cb3ff; --on-go: #04121f; --panel: #15242e;
+  --z0: #17496b; --z1: #23512f; --z2: #5e4a0c; --z3: #6b3024; --z4: #493472;
+}
+* { box-sizing: border-box; margin: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--bg); color: var(--ink); min-height: 100vh; min-height: 100dvh;
+  font: 16px/1.5 system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere; display: flex; flex-direction: column;
+}
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: left; word-break: keep-all; overflow-wrap: anywhere; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 3px solid var(--go); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+header { display: flex; gap: 8px 24px; align-items: flex-start; padding: 24px 24px 0; }
+header > div { flex: 1; min-width: 0; }
+h1 { font-size: 32px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; }
+#tagline { font-size: 17px; color: var(--soft); margin-top: 4px; max-width: 60em; }
+#lang { flex: none; min-height: 44px; padding: 8px 14px; border: 1.5px solid var(--line); border-radius: 6px; font-size: 14px; font-weight: 600; }
+
+#map { position: relative; margin: 20px 24px 0; }
+#map svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.zone { position: absolute; display: flex; gap: 8px; align-items: baseline; font-size: 15px; line-height: 1.3; font-weight: 700; padding-bottom: 6px; border-bottom: 3px solid var(--ink); }
+.zone b { font-size: 22px; line-height: 1; font-weight: 800; font-variant-numeric: tabular-nums; }
+.card { position: absolute; border-radius: 6px; background: var(--c); padding: 0; display: flex; flex-direction: column; justify-content: center; transition: background-color .2s, color .2s; }
+.card > span { display: block; padding: 9px 12px 10px; }
+.card strong { display: block; font-size: 16px; line-height: 1.3; font-weight: 700; }
+.card em { display: block; font-style: normal; font-size: 13px; line-height: 1.42; margin-top: 3px; }
+.card small { display: inline-block; font-size: 11.5px; line-height: 1.3; font-weight: 700; padding: 1px 6px; margin-bottom: 4px; border: 1.5px solid currentColor; border-radius: 3px; }
+.card.out { background: var(--bg); box-shadow: inset 0 0 0 2px var(--ink); }
+.brief .card em { display: none; }
+.focus .card { background: var(--off); }
+.focus .card.out { background: var(--bg); box-shadow: inset 0 0 0 2px var(--line); }
+.focus .card.near { background: var(--c); }
+.focus .card.out.near { background: var(--bg); box-shadow: inset 0 0 0 2px var(--ink); }
+#map .card.on { background: var(--go); color: var(--on-go); box-shadow: none; }
+.card:hover { box-shadow: inset 0 0 0 2px var(--ink); }
+.label { position: absolute; font-size: 13px; line-height: 1.25; font-weight: 600; color: var(--ink); }
+.label i { font-style: normal; color: var(--go); }
+.plain .label { visibility: hidden; }
+.focus .label { color: var(--soft); font-weight: 500; }
+.focus .label.on { color: var(--go); font-weight: 600; }
+
+path { fill: none; stroke-linejoin: round; stroke-linecap: butt; }
+.halo { stroke: var(--bg); stroke-width: 6; }
+.rail .halo { display: none; }
+.wire { stroke: var(--line); stroke-width: 2; }
+.weak .wire { stroke-dasharray: 6 5; }
+.tip { fill: var(--line); }
+.focus .wire { stroke: var(--rule); }
+.focus .tip { fill: var(--rule); }
+.focus .past .wire { stroke: var(--ink); stroke-width: 3; }
+.focus .past .tip { fill: var(--ink); }
+.focus .on .wire { stroke: var(--go); stroke-width: 4; }
+.focus .on .tip { fill: var(--go); }
+#dot { fill: var(--go); stroke: var(--bg); stroke-width: 3; }
+
+#key { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 16px 24px 20px; font-size: 13px; color: var(--soft); }
+#key span { display: inline-flex; gap: 8px; align-items: center; }
+#key svg { flex: none; }
+
+#panel { position: sticky; bottom: 0; margin-top: auto; background: var(--panel); border-top: 3px solid var(--ink); padding: 12px 24px 16px; max-height: 62vh; overflow: auto; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.row h2 { font-size: 14px; font-weight: 700; margin-right: 4px; }
+.pick, .step { min-height: 44px; padding: 8px 14px; border: 1.5px solid var(--line); border-radius: 6px; font-size: 15px; font-weight: 600; }
+.pick[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.step:disabled { color: var(--soft); border-style: dotted; }
+#steps { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+#count { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 3.2em; text-align: center; }
+#say { margin-top: 12px; }
+#route { font-size: 15px; color: var(--soft); font-weight: 600; min-height: 1.5em; }
+#route b { color: var(--go); }
+#line { font-size: 24px; line-height: 1.4; font-weight: 700; letter-spacing: -.01em; }
+#hint { margin-top: 10px; color: var(--soft); }
+#part { margin-top: 12px; display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 12px 32px; }
+#part h2 { font-size: 21px; line-height: 1.3; }
+#part h3 { font-size: 14px; color: var(--soft); margin-bottom: 2px; }
+#part ul { list-style: none; padding: 0; }
+#part li button { padding: 5px 0; min-height: 32px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+code { font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+@media (max-width: 760px) {
+  header { padding: 16px 16px 0; }
+  h1 { font-size: 24px; }
+  #tagline { font-size: 15px; }
+  #map { margin: 14px 16px 0; }
+  #key { margin: 12px 16px 16px; }
+  #panel { padding: 10px 16px 12px; max-height: 50vh; }
+  .row h2 { width: 100%; }
+  #steps { margin-left: 0; width: 100%; }
+  /* 무언가 보고 있을 때는 고르는 단추를 접어 지도 자리를 남긴다 */
+  .busy #pickname, .busy .pick[aria-pressed="false"] { display: none; }
+  .busy .pick { min-height: 0; padding: 2px 10px; }
+  .busy .step { padding: 8px 12px; }
+  #line { font-size: 19px; }
+  #part { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* 정지 화면: 지도 */
+[data-mode] * { transition: none !important; }
+[data-mode="map"] #panel, [data-mode="map"] #lang { display: none; }
+[data-mode="map"] body { min-height: 0; }
+[data-mode="map"] header { padding: 36px 40px 0; }
+[data-mode="map"] h1 { font-size: 40px; }
+[data-mode="map"] #tagline { font-size: 20px; }
+[data-mode="map"] #map { margin: 28px 40px 0; }
+[data-mode="map"] #key { margin: 24px 40px 32px; font-size: 14px; }
+/* 정지 화면: 움직이는 그림의 한 장면 */
+[data-mode="film"] body { width: 960px; height: 600px; min-height: 0; overflow: hidden; }
+[data-mode="film"] #lang, [data-mode="film"] #key, [data-mode="film"] .row, [data-mode="film"] #hint { display: none; }
+[data-mode="film"] header { padding: 18px 32px 0; }
+[data-mode="film"] h1 { font-size: 20px; }
+[data-mode="film"] #tagline { display: none; }
+[data-mode="film"] #map { position: absolute; margin: 0; left: 32px; top: 62px; transform-origin: 0 0; }
+[data-mode="film"] #panel { position: absolute; inset: auto 0 0 0; height: 152px; padding: 14px 32px; max-height: none; overflow: hidden; }
+[data-mode="film"] #say { margin: 0; }
+[data-mode="film"] #route { font-size: 16px; }
+[data-mode="film"] #line { font-size: 27px; line-height: 1.35; }
+#cover { display: none; }
+[data-cover] header, [data-cover] #map, [data-cover] #panel { display: none; }
+[data-cover] #cover { display: flex; flex-direction: column; height: 600px; padding: 48px 64px 56px; }
+#cover p:first-child { margin-top: auto; font-size: 62px; line-height: 1.16; font-weight: 800; letter-spacing: -.03em; }
+#cover p:nth-child(2) { font-size: 29px; line-height: 1.42; font-weight: 500; margin-top: 20px; }
+#cover ol { list-style: none; padding: 0; margin-top: auto; display: flex; gap: 6px; }
+#cover li { flex: 1; min-width: 0; padding: 12px 14px 14px; border-radius: 6px; background: var(--c); font-size: 18px; line-height: 1.3; font-weight: 700; }
+#cover li b { display: block; font-size: 26px; font-weight: 800; }
+</style>
+</head>
+<body>
+<header>
+  <div><h1 id="title"></h1><p id="tagline"></p></div>
+  <button id="lang" type="button"></button>
+</header>
+<div id="cover" aria-hidden="true"></div>
+<main id="map"></main>
+<div id="key"></div>
+<section id="panel">
+  <div class="row">
+    <h2 id="pickname"></h2>
+    <div class="row" id="picks" role="group" aria-labelledby="pickname"></div>
+    <div id="steps">
+      <button class="step" id="prev" type="button"></button>
+      <span id="count"></span>
+      <button class="step" id="next" type="button"></button>
+      <button class="step" id="play" type="button"></button>
+      <button class="step" id="close" type="button"></button>
+    </div>
+  </div>
+  <div aria-live="polite">
+    <p id="hint"></p>
+    <div id="say"><p id="route"></p><p id="line"></p></div>
+    <div id="part"></div>
+  </div>
+</section>
+<noscript>JavaScript가 필요합니다. / This page needs JavaScript.</noscript>
+<script type="application/json" id="tour-data">{"title": "내 웹앱 보안 점검, 가디언", "tagline": "내가 만든 웹앱을 내 컴퓨터 안에서만 점검하고, 고칠 후보를 알려 줍니다", "lang": "ko", "zones": [{"id": "start", "name": "시작"}, {"id": "mode", "name": "네 가지 점검"}, {"id": "engine", "name": "실제로 살피는 도구"}, {"id": "mine", "name": "점검 대상"}], "parts": [{"id": "cli", "zone": "start", "name": "명령 창구", "does": "점검 방식을 골라 실행하고 결과를 JSON 하나로 보여 준다", "paths": ["guardian.py"], "outside": false}, {"id": "rules", "zone": "start", "name": "검사 규칙", "does": "공개 규칙을 한 번 내려받아 두고, 직접 쓴 규칙을 더한다", "paths": ["fetch_rules.py", "rules/guardian-custom.yml"], "outside": false}, {"id": "scan", "zone": "mode", "name": "소스 점검", "does": "코드 폴더를 받아 검사 네 가지를 차례로 돌린다", "paths": ["guardian.py"], "outside": false}, {"id": "attack", "zone": "mode", "name": "공격 흉내 점검", "does": "이미 알려진 약점이 통하는지 확인한다", "paths": ["guardian.py"], "outside": false}, {"id": "blackbox", "zone": "mode", "name": "응답 점검", "does": "켜 둔 앱의 보안 헤더, 쿠키, 열린 설정 화면을 본다", "paths": ["guardian.py"], "outside": false}, {"id": "mcp", "zone": "mode", "name": "MCP 서버 점검", "does": "AI가 쓰는 도구 목록이 아무에게나 열려 있는지 본다", "paths": ["guardian.py"], "outside": false}, {"id": "ast", "zone": "engine", "name": "파이썬 문법 검사", "does": "코드를 실행하지 않고 읽어서 위험한 호출을 찾는다", "paths": ["origin.py"], "outside": false}, {"id": "scanners", "zone": "engine", "name": "공개 스캐너 3종", "does": "위험한 코드, 새어 나간 비밀키, 취약한 부품을 찾는다", "paths": [], "outside": true}, {"id": "nuclei", "zone": "engine", "name": "nuclei", "does": "알려진 약점 목록으로 앱에 요청을 보내 본다", "paths": [], "outside": true}, {"id": "gate", "zone": "engine", "name": "주소 문지기", "does": "내 컴퓨터 주소만 통과시키고 응답 헤더를 살핀다", "paths": ["runner.py"], "outside": false}, {"id": "app", "zone": "mine", "name": "내 웹앱", "does": "점검받는 코드 폴더와, 내 컴퓨터에 켜 둔 서버", "paths": [], "outside": true}], "links": [{"from": "cli", "to": "scan", "says": "scan을 고르면", "ok": true}, {"from": "cli", "to": "attack", "says": "attack을 고르면", "ok": true}, {"from": "cli", "to": "blackbox", "says": "blackbox를 고르면", "ok": true}, {"from": "cli", "to": "mcp", "says": "mcp를 고르면", "ok": true}, {"from": "rules", "to": "scanners", "says": "규칙을 건넴", "ok": true}, {"from": "scan", "to": "ast", "says": "파이썬 파일 맡김", "ok": true}, {"from": "scan", "to": "scanners", "says": "차례로 실행", "ok": true}, {"from": "attack", "to": "nuclei", "says": "명령으로 실행", "ok": true}, {"from": "attack", "to": "gate", "says": "주소 확인", "ok": true}, {"from": "blackbox", "to": "gate", "says": "주소 확인과 요청", "ok": true}, {"from": "mcp", "to": "gate", "says": "주소 확인", "ok": true}, {"from": "ast", "to": "app", "says": "코드 읽기", "ok": true}, {"from": "scanners", "to": "app", "says": "코드 훑기", "ok": true}, {"from": "nuclei", "to": "app", "says": "이 앱에 접속", "ok": true}, {"from": "gate", "to": "app", "says": "헤더용 GET 한 번", "ok": true}, {"from": "mcp", "to": "app", "says": "목록만 묻기", "ok": true}, {"from": "blackbox", "to": "app", "says": "설정 화면 등 확인", "ok": true}], "stories": [{"name": "코드에서 위험한 곳 찾기", "beats": [{"part": "cli", "text": "내 앱이라고 밝히고 scan을 시킨다"}, {"part": "scan", "text": "소스 점검이 켜져, 코드를 살필 도구를 하나씩 부른다"}, {"part": "scanners", "text": "위험한 코드, 새어 나간 비밀키, 취약한 부품을 내 컴퓨터 안에서 찾는다"}, {"part": "scan", "text": "찾은 것을 한데 모은다. 못 돌린 검사가 있으면 깨끗하다고 하지 않는다"}, {"part": "cli", "text": "고칠 후보를 JSON 하나로 받아 사람이 확인한다"}]}, {"name": "켜 둔 앱 살펴보기", "beats": [{"part": "cli", "text": "앱을 내 컴퓨터에 켜 두고 blackbox를 시킨다"}, {"part": "blackbox", "text": "앱의 응답에서 무엇을 볼지 정해 둔 점검을 시작한다"}, {"part": "gate", "text": "주소가 127.0.0.1이 아니면 요청을 보내지 않고 거부한다"}, {"part": "app", "text": "응답의 보안 헤더와 쿠키 설정을 보고 빠진 것을 알린다"}]}, {"name": "MCP 서버 들여다보기", "beats": [{"part": "cli", "text": "내가 켠 MCP 서버 주소를 주고 mcp를 시킨다"}, {"part": "mcp", "text": "서버에 보낼 수 있는 요청은 읽기용 세 가지로 묶여 있다"}, {"part": "app", "text": "인증 없이 도구 목록이 나오는지, 설명에 숨은 지시가 있는지 본다"}]}]}</script>
+<script>
+"use strict";
+(() => {
+const D = JSON.parse(document.getElementById("tour-data").textContent);
+const T = {
+  ko: { story: "이야기 따라가기", prev: "이전", next: "다음", play: "재생", pause: "멈춤", close: "닫기", other: "English",
+        hint: "카드를 누르면 하는 일과 파일이, 이야기를 고르면 움직이는 순서가 보입니다.", outside: "레포 밖", back: "결과가 돌아옴",
+        weak: "미확인", files: "파일", into: "들어오는 연결", outof: "나가는 연결", none: "없음",
+        k1: "코드에 근거 문구가 있는 연결", k2: "미확인: 코드에서 근거를 못 찾은 연결", k3: "레포 밖: 외부 서비스·프로그램", count: n => ` ${n}개` },
+  en: { story: "Follow a story", prev: "Back", next: "Next", play: "Play", pause: "Pause", close: "Close", other: "한국어",
+        hint: "Press a card to see what it does and its files, or pick a story to follow the steps.", outside: "Not in repo", back: "Result comes back",
+        weak: "Unverified", files: "Files", into: "Coming in", outof: "Going out", none: "None",
+        k1: "Link backed by a line in the code", k2: "Unverified: no backing line found in the code", k3: "Not in repo: external service or program", count: n => ` · ${n} ${n === 1 ? "link" : "links"}` },
+};
+const $ = id => document.getElementById(id);
+const root = document.documentElement, map = $("map");
+const Q = new URLSearchParams(location.hash.slice(1));
+const shot = ["map", "film"].includes(Q.get("shot")) ? Q.get("shot") : "";
+const film = shot === "film", beatArg = Number(Q.get("beat") || 0);
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const S = { lang: D.lang, part: -1, story: film ? 0 : -1, beat: Math.max(0, beatArg), t: film && Q.has("p") ? Number(Q.get("p")) : 1, timer: 0, raf: 0 };
+
+function el(tag, cls, text, parent) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  if (parent) parent.append(n);
+  return n;
+}
+function vec(tag, attrs, parent) {
+  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (parent) parent.append(n);
+  return n;
+}
+
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const theme = () => { root.dataset.theme = shot ? (Q.get("theme") === "dark" ? "dark" : "light") : dark.matches ? "dark" : "light"; };
+theme();
+dark.addEventListener("change", theme);
+if (shot) root.dataset.mode = shot;
+
+/* ── 부품과 선 만들기 ── */
+const zoneNo = Object.fromEntries(D.zones.map((z, i) => [z.id, i]));
+const partNo = Object.fromEntries(D.parts.map((p, i) => [p.id, i]));
+const svg = vec("svg", { "aria-hidden": "true" }, map);
+const heads = [], cards = [];
+D.zones.forEach((z, zi) => {
+  const h = el("h2", "zone", null, map);
+  el("b", "", zi + 1, h); el("span", "", z.name, h);
+  heads.push(h);
+  D.parts.forEach((p, i) => {
+    if (zoneNo[p.zone] !== zi) return;
+    const node = el("button", "card" + (p.outside ? " out" : ""), null, map);
+    node.type = "button";
+    node.style.setProperty("--c", `var(--z${zi})`);
+    const box = el("span", "", null, node);
+    const tag = p.outside ? el("small", "", "", box) : null;
+    el("strong", "", p.name, box); el("em", "", p.does, box);
+    node.addEventListener("click", () => pickPart(S.part === i ? -1 : i));
+    cards[i] = { i, zone: zi, node, box, tag };
+  });
+});
+const links = D.links.map(l => {
+  const g = vec("g", { class: l.ok ? "" : "weak" }, svg);
+  const label = el("span", "label", null, map);
+  label.setAttribute("aria-hidden", "true");
+  const weak = l.ok ? null : el("i", "", "", label);
+  label.append(l.says);
+  return { from: partNo[l.from], to: partNo[l.to], says: l.says, ok: l.ok, g, label, weak,
+           halo: vec("path", { class: "halo" }, g), wire: vec("path", { class: "wire" }, g), tip: vec("path", { class: "tip" }, g) };
+});
+const dot = vec("circle", { id: "dot", r: 8, visibility: "hidden" }, svg);
+
+/* ── 배치 ──
+   카드는 구역별 세로 줄. 선은 줄과 줄 사이의 빈 통로로만 다니고, 멀리 가는 선은 가운데 줄의
+   카드 사이 틈으로 지나간다. 라벨은 통로 왼쪽의 전용 칸에서 자기 선 바로 위에 놓는다. */
+function layout(W, opt) {
+  const rail = opt.rail, step = rail ? 7 : 9, port = rail ? 9 : 14;
+  const nc = rail ? 1 : D.zones.length;
+  const cols = Array.from({ length: nc }, () => []);
+  D.zones.forEach((z, zi) => cards.forEach(c => { if (c.zone === zi) cols[rail ? 0 : zi].push(c); }));
+  cols.forEach((col, ci) => col.forEach((c, k) => { c.col = ci; c.row = k; c.R = []; c.L = []; c.y = k * 100; c.h = 80; }));
+  map.classList.toggle("brief", !opt.detail);
+  map.classList.toggle("plain", !opt.labels);
+  map.classList.toggle("rail", !!opt.rail);
+
+  const wires = links.map(l => {
+    const a = cards[l.from], b = cards[l.to], same = a.col === b.col;
+    const left = a.col <= b.col ? a : b, right = same ? b : left === a ? b : a;
+    const w = { l, a, b, left, right, same, back: !same && left === b, gap: {} };
+    left.R.push(w); (same ? right.R : right.L).push(w);
+    return w;
+  });
+  const passing = g => wires.filter(w => w.same ? w.left.col === g : w.left.col <= g && g < w.right.col);
+  const ng = passing(nc - 1).length ? nc : nc - 1;
+  const hasLabel = g => opt.labels && wires.some(w => w.left.col === g);
+  let tracks = Array.from({ length: ng }, (_, g) => Math.ceil(passing(g).length * 0.6));
+  let cw, lw, total, out;
+  const mid = c => c.y + c.h / 2;
+  const other = (w, c) => w.a === c ? w.b : w.a;
+
+  for (let round = 0; round < 6; round++) {
+    const range = opt.film ? [128, 250, 0, 0] : [142, 290, 80, 168];
+    const fixed = tracks.reduce((s, n) => s + (rail ? 14 : 30) + n * step, 0);
+    if (rail) { cw = W - fixed; lw = 0; }
+    else for (let t = 1; ; t -= 0.05) {
+      t = Math.max(0, t);
+      cw = Math.floor(range[0] + (range[1] - range[0]) * t); lw = Math.floor(range[2] + (range[3] - range[2]) * Math.min(1, t * 2));
+      total = nc * cw + fixed + tracks.reduce((s, _, g) => s + (hasLabel(g) ? lw : 0), 0);
+      if (total <= W || t === 0) break;
+    }
+    if (rail) total = W;
+    /* 높이 재기 */
+    cards.forEach(c => { c.node.style.width = cw + "px"; });
+    links.forEach(l => { l.label.style.width = lw + "px"; });
+    heads.forEach(h => { h.style.width = cw + "px"; });
+    cards.forEach(c => { c.need = c.box.offsetHeight; });
+    wires.forEach(w => { w.lh = opt.labels ? w.l.label.offsetHeight + 12 : port; });
+    const slot = (w, c) => c === w.left ? w.lh : port;
+    const headH = Math.max(...heads.map(h => h.offsetHeight));
+
+    for (let pass = 0; pass < 3; pass++) {
+      cards.forEach(c => {
+        const key = w => mid(other(w, c)) + (other(w, c).col - c.col) * 0.01;
+        c.R.sort((p, q) => key(p) - key(q)); c.L.sort((p, q) => key(p) - key(q));
+        c.h = Math.max(c.need, 44, ...[c.R, c.L].map(s => s.reduce((n, w) => n + slot(w, c), 8)));
+      });
+      /* 멀리 가는 선이 지나갈 틈 고르기 */
+      const gaps = cols.map(col => Array.from({ length: col.length + 1 }, () => []));
+      wires.forEach(w => {
+        for (let c = w.left.col + 1; c < w.right.col; c++) {
+          const f = (c - w.left.col) / (w.right.col - w.left.col), y = mid(w.left) * (1 - f) + mid(w.right) * f;
+          const col = cols[c];
+          const at = k => k === 0 ? col[0].y : k === col.length ? col[k - 1].y + col[k - 1].h : (col[k - 1].y + col[k - 1].h + col[k].y) / 2;
+          if (pass < 2 || w.gap[c] == null) {
+            let best = 0;
+            for (let k = 1; k <= col.length; k++) if (Math.abs(at(k) - y) < Math.abs(at(best) - y)) best = k;
+            w.gap[c] = best;
+          }
+          gaps[c][w.gap[c]].push(w);
+        }
+      });
+      /* 세로 자리 */
+      const size = (ci, k) => {
+        const n = gaps[ci][k].length, edge = k === 0 || k === cols[ci].length;
+        return edge ? (n ? n * 9 + 10 : 0) : (rail ? 8 : opt.film ? 14 : 18) + n * 9;
+      };
+      const zoneTop = c => rail && (c.row === 0 || cols[0][c.row - 1].zone !== c.zone) ? heads[c.zone].offsetHeight + (c.row ? 22 : 8) : 0;
+      const tall = cols.map((col, ci) => col.reduce((s, c) => s + c.h + size(ci, c.row) + zoneTop(c), size(ci, col.length)));
+      const H = Math.max(...tall), top = rail ? 0 : headH + 16;
+      cols.forEach((col, ci) => {
+        const slack = Math.min(28, (H - tall[ci]) / (col.length + 1));
+        let y = top + (H - tall[ci] - slack * (col.length - 1)) / 2;
+        for (let k = 0; k <= col.length; k++) {
+          const list = gaps[ci][k], s = size(ci, k) + (k && k < col.length ? slack : 0);
+          list.sort((p, q) => mid(p.left) - mid(q.left));
+          list.forEach((w, i) => { w["y" + ci] = y + s / 2 + (i - (list.length - 1) / 2) * 9; });
+          y += s;
+          if (k < col.length) {
+            const c = col[k], z = zoneTop(c);
+            if (z) c.headY = y + z - heads[c.zone].offsetHeight - 8;
+            y += z; c.y = y; y += c.h;
+          }
+        }
+      });
+      out = { H: top + H, headH };
+    }
+    /* 카드 옆 자리 */
+    cards.forEach(c => [["R", c.R], ["L", c.L]].forEach(([side, list]) => {
+      const extra = (c.h - list.reduce((n, w) => n + slot(w, c), 0)) / (list.length + 1);
+      let y = c.y;
+      list.forEach(w => {
+        y += extra;
+        const s = slot(w, c), lab = opt.labels && c === w.left;
+        if (lab) w.ly = y + 1;
+        w[c === w.left ? "p" : "q"] = lab ? y + s - 6 : y + s / 2;
+        y += s;
+      });
+    }));
+    /* 거의 같은 높이면 곧게 편다 */
+    wires.forEach(w => {
+      if (w.same) return;
+      const c = w.right, from = w.right.col - w.left.col > 1 ? w["y" + (w.right.col - 1)] : w.p;
+      const free = c.L.every(o => o === w || Math.abs(o.q - from) >= 11);
+      if (Math.abs(from - w.q) < 26 && from > c.y + 7 && from < c.y + c.h - 7 && free) w.q = from;
+    });
+    /* 통로 안 세로줄 순서: 엇갈림이 가장 적은 순서를 찾고, 서로 닿지 않는 것끼리 같은 줄을 쓴다 */
+    const real = [];
+    for (let g = 0; g < ng; g++) {
+      const run = passing(g).map(w => {
+        const y1 = w.left.col === g ? w.p : w["y" + g], y2 = w.same || w.right.col === g + 1 ? w.q : w["y" + (g + 1)];
+        return { w, Ls: w.same ? [y1, y2] : [y1], Rs: w.same ? [] : [y2], lo: Math.min(y1, y2), hi: Math.max(y1, y2), y1, y2 };
+      });
+      const cost = (i, j) => { /* i가 j의 왼쪽일 때 */
+        let n = 0;
+        for (const y of j.Ls) { if (y > i.lo - 4 && y < i.hi + 4) n++; for (const r of i.Rs) if (Math.abs(r - y) < 5) n += 40; }
+        for (const y of i.Rs) if (y > j.lo - 4 && y < j.hi + 4) n++;
+        return n;
+      };
+      let order = [...run].sort((p, q) => q.y1 - p.y1);
+      const sum = o => { let n = 0; for (let i = 0; i < o.length; i++) for (let j = i + 1; j < o.length; j++) n += cost(o[i], o[j]); return n; };
+      let best = sum(order);
+      for (let again = true, k = 0; again && k < 5; k++) {
+        again = false;
+        for (const r of run) {
+          const rest = order.filter(x => x !== r);
+          for (let i = 0; i <= rest.length; i++) {
+            const o = [...rest.slice(0, i), r, ...rest.slice(i)], n = sum(o);
+            if (n < best) { best = n; order = o; again = true; }
+          }
+        }
+      }
+      order.forEach((r, i) => {
+        r.slot = 0;
+        for (let j = 0; j < i; j++) if (order[j].lo < r.hi + 10 && r.lo < order[j].hi + 10) r.slot = Math.max(r.slot, order[j].slot + 1);
+        r.w["t" + g] = r.slot; r.w["e" + g] = [r.y1, r.y2];
+      });
+      real[g] = order.length ? Math.max(...order.map(r => r.slot)) + 1 : 0;
+    }
+    const settled = real.every((n, g) => n <= tracks[g]) && real.reduce((a, b) => a + b, 0) >= tracks.reduce((a, b) => a + b, 0) - 1;
+    if (settled || round === 5) { out.real = real; break; }
+    tracks = real;
+  }
+
+  /* 가로 자리 */
+  const spare = rail ? 0 : Math.max(0, W - total) / Math.max(1, ng);
+  const colX = [], trackX = [];
+  let x = 0;
+  for (let c = 0; c < nc; c++) {
+    colX[c] = x; x += cw;
+    if (c < ng) {
+      const g = (hasLabel(c) ? lw : 0) + (rail ? 14 : 30) + tracks[c] * step;
+      const room = g + (c === nc - 1 ? Math.min(spare, 0) : spare);
+      const start = x + (hasLabel(c) ? lw + 14 : rail ? 9 : 14);
+      const slack = Math.max(0, x + room - 16 - start - out.real[c] * step);
+      trackX[c] = k => start + slack / 2 + (k + 0.5) * step;
+      x += room;
+    }
+  }
+  out.W = Math.max(x, total); out.fits = total <= W + 0.5; out.cw = cw;
+  cards.forEach(c => { c.x = colX[c.col]; });
+
+  /* 화면에 놓기 */
+  heads.forEach((h, i) => {
+    const first = cards.filter(c => c.zone === i)[0];
+    h.style.left = first.x + "px";
+    h.style.top = (rail ? Math.min(...cards.filter(c => c.zone === i && c.headY != null).map(c => c.headY)) : out.headH - h.offsetHeight) + "px";
+  });
+  cards.forEach(c => { c.headY = null; Object.assign(c.node.style, { left: c.x + "px", top: c.y + "px", height: c.h + "px" }); });
+  wires.forEach(w => {
+    const l = w.l, pts = [[w.left.x + cw, w.p]];
+    for (let g = w.left.col; g < (w.same ? w.left.col + 1 : w.right.col); g++) {
+      const tx = trackX[g](w["t" + g]), [y1, y2] = w["e" + g];
+      pts.push([tx, y1], [tx, y2]);
+    }
+    pts.push([w.same ? w.right.x + cw : w.right.x, w.q]);
+    /* 같은 줄 연결은 left가 언제나 from */
+    if (w.back) pts.reverse();
+    l.pts = pts.filter((p, i) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.5);
+    /* 가는 모양과, 결과가 돌아올 때 쓰는 거꾸로 된 모양 */
+    l.shape = [[l.pts, w.same || w.back ? -1 : 1], [[...l.pts].reverse(), w.back ? 1 : -1]].map(([p, dir]) => {
+      const end = p[p.length - 1];
+      return { wire: curve(p, 5 * dir), tip: `M${end[0]} ${end[1]}l${-9 * dir} -5.5v11z` };
+    });
+    Object.assign(l.label.style, { left: w.left.x + cw + 12 + "px", top: (w.ly || 0) + "px" });
+    l.shown = opt.labels;
+  });
+  map.style.width = out.W + "px"; map.style.height = out.H + "px";
+  svg.setAttribute("width", out.W); svg.setAttribute("height", out.H);
+  return out;
+}
+function curve(p, cut) {
+  let d = `M${p[0][0]} ${p[0][1]}`;
+  for (let i = 1; i < p.length - 1; i++) {
+    const [a, b, c] = [p[i - 1], p[i], p[i + 1]], ab = Math.hypot(b[0] - a[0], b[1] - a[1]), bc = Math.hypot(c[0] - b[0], c[1] - b[1]);
+    const r = Math.min(8, ab / 2, bc / 2);
+    d += `L${b[0] - (b[0] - a[0]) / ab * r} ${b[1] - (b[1] - a[1]) / ab * r}Q${b[0]} ${b[1]} ${b[0] + (c[0] - b[0]) / bc * r} ${b[1] + (c[1] - b[1]) / bc * r}`;
+  }
+  const e = p[p.length - 1];
+  return d + `L${e[0] - cut} ${e[1]}`;
+}
+
+function arrange() {
+  if (film) {
+    for (const z of [1.5, 1.35, 1.2, 1.1, 1, 0.92, 0.84, 0.76, 0.68, 0.6, 0.5]) {
+      const r = layout(896 / z, { labels: false, detail: false, film: true });
+      map.style.transform = `translate(${Math.max(0, 896 - r.W * z) / 2}px, ${Math.max(0, 374 - r.H * z) / 2}px) scale(${z})`;
+      if (r.fits && r.H * z <= 374) return;
+    }
+    return;
+  }
+  map.style.width = "auto";
+  const W = shot ? 1200 : map.clientWidth;
+  if (shot) { layout(W, { labels: true, detail: true }); return; }
+  const room = Math.max(420, innerHeight - map.getBoundingClientRect().top - scrollY - 170);
+  let r = layout(W, { labels: true, detail: true });
+  if (r.fits && r.H > room) r = layout(W, { labels: true, detail: false });
+  if (!r.fits) r = layout(W, { labels: false, detail: false });
+  if (!r.fits) layout(W, { rail: true, labels: false, detail: false });
+}
+
+/* ── 지금 상태 칠하기 ── */
+const beats = () => D.stories[S.story].beats;
+function hop(i) { /* i번째 박자로 들어오는 선 */
+  if (S.story < 0 || i < 1) return null;
+  const a = partNo[beats()[i - 1].part], b = partNo[beats()[i].part];
+  return links.find(l => l.from === a && l.to === b) || links.find(l => l.from === b && l.to === a) || null;
+}
+function returning(i) { /* 앞에서 지나온 선을 거슬러 돌아오는 박자인가 */
+  const l = hop(i), into = j => partNo[beats()[j].part];
+  if (!l || l.to === into(i)) return false;
+  for (let j = 1; j < i; j++) if (hop(j) === l && l.to === into(j)) return true;
+  return false;
+}
+function paint() {
+  const inStory = S.story >= 0, now = hop(S.beat), moving = now && S.t < 1;
+  const cur = inStory ? partNo[beats()[S.beat].part] : S.part;
+  const past = new Set(), pastLinks = new Set();
+  if (inStory) for (let i = 0; i < S.beat; i++) { past.add(partNo[beats()[i].part]); if (hop(i)) pastLinks.add(hop(i)); }
+  map.classList.toggle("focus", inStory || S.part >= 0);
+  links.forEach(l => {
+    const on = inStory ? l === now : S.part >= 0 && (l.from === S.part || l.to === S.part);
+    l.g.setAttribute("class", (l.ok ? "" : "weak ") + (on ? "on" : pastLinks.has(l) ? "past" : ""));
+    const back = inStory && on && returning(S.beat), shape = l.shape[back ? 1 : 0];
+    l.halo.setAttribute("d", shape.wire); l.wire.setAttribute("d", shape.wire); l.tip.setAttribute("d", shape.tip);
+    l.label.classList.toggle("on", on && !back);
+    if (on) svg.insertBefore(l.g, dot);
+    if (!inStory && on) { past.add(l.from); past.add(l.to); }
+  });
+  cards.forEach(c => {
+    c.node.classList.toggle("on", c.i === cur && !moving);
+    c.node.classList.toggle("near", past.has(c.i));
+    c.node.setAttribute("aria-pressed", String(c.i === S.part));
+  });
+  dot.setAttribute("visibility", moving ? "visible" : "hidden");
+  if (moving) {
+    const len = now.wire.getTotalLength(), back = !returning(S.beat) && now.from !== partNo[beats()[S.beat - 1].part];
+    const p = now.wire.getPointAtLength(len * (back ? 1 - S.t : S.t));
+    dot.setAttribute("cx", p.x); dot.setAttribute("cy", p.y);
+  }
+}
+function words() {
+  const t = T[S.lang], inStory = S.story >= 0;
+  root.lang = S.lang;
+  cards.forEach(c => { if (c.tag) c.tag.textContent = t.outside; });
+  links.forEach(l => { if (l.weak) l.weak.textContent = t.weak + " "; });
+  $("lang").textContent = t.other; $("lang").lang = S.lang === "ko" ? "en" : "ko";
+  $("pickname").textContent = t.story;
+  $("prev").textContent = t.prev; $("next").textContent = t.next; $("close").textContent = t.close;
+  $("play").textContent = S.timer ? t.pause : t.play;
+  [...$("picks").children].forEach((b, i) => b.setAttribute("aria-pressed", String(i === S.story)));
+  $("steps").hidden = !inStory && S.part < 0;
+  $("panel").classList.toggle("busy", !$("steps").hidden);
+  for (const id of ["prev", "next", "play", "count"]) $(id).hidden = !inStory;
+  $("hint").textContent = t.hint; $("hint").hidden = inStory || S.part >= 0;
+  $("say").hidden = !inStory; $("part").hidden = S.part < 0;
+  if (inStory) {
+    $("prev").disabled = S.beat === 0; $("next").disabled = S.beat === beats().length - 1;
+    $("count").textContent = `${S.beat + 1} / ${beats().length}`;
+    $("line").textContent = beats()[S.beat].text;
+    const l = hop(S.beat), r = $("route");
+    r.textContent = "";
+    if (film) el("span", "", `${S.beat + 1}/${beats().length}  `, r);
+    if (l) {
+      const came = partNo[beats()[S.beat - 1].part], ahead = l.from === came, back = returning(S.beat);
+      if (back) r.append(`${D.parts[came].name} → ${D.parts[l.from].name}: `);
+      else r.append(`${D.parts[came].name} ${ahead ? "→" : "←"} ${D.parts[ahead ? l.to : l.from].name}: `);
+      el("b", "", back ? t.back : l.says, r);
+      if (!l.ok) r.append(` (${t.weak})`);
+    } else r.append(D.parts[partNo[beats()[S.beat].part]].name);
+  }
+  if (S.part >= 0) detail(t);
+  $("key").textContent = "";
+  const key = (draw, text) => { const s = el("span", "", null, $("key")), v = vec("svg", { width: 34, height: 14, "aria-hidden": "true" }, s); draw(v); el("span", "", text, s); };
+  const wire = v => { vec("path", { class: "wire", d: "M0 7H26" }, v); vec("path", { class: "tip", d: "M34 7l-9 -5.5v11z" }, v); };
+  key(wire, t.k1);
+  if (links.some(l => !l.ok)) key(v => { v.setAttribute("class", "weak"); wire(v); }, t.k2 + t.count(links.filter(l => !l.ok).length));
+  if (D.parts.some(p => p.outside)) key(v => vec("rect", { x: 3, y: 1, width: 28, height: 12, rx: 3, fill: "none", stroke: "currentColor", "stroke-width": 2 }, v), t.k3);
+}
+function detail(t) {
+  const p = D.parts[S.part], box = $("part");
+  box.textContent = "";
+  const a = el("div", "", null, box);
+  el("h2", "", p.name, a); el("p", "", p.does, a);
+  if (p.paths.length) { el("h3", "", t.files, a).style.marginTop = "8px"; const u = el("ul", "", null, a); p.paths.forEach(f => el("code", "", f, el("li", "", null, u))); }
+  for (const [title, mine, far, arrow] of [[t.into, "to", "from", "← "], [t.outof, "from", "to", "→ "]]) {
+    const d = el("div", "", null, box);
+    el("h3", "", title, d);
+    const list = links.filter(l => l[mine] === S.part);
+    if (!list.length) { el("p", "", t.none, d); continue; }
+    const u = el("ul", "", null, d);
+    list.forEach(l => {
+      const b = el("button", "", arrow + D.parts[l[far]].name + ": " + l.says + (l.ok ? "" : ` (${t.weak})`), el("li", "", null, u));
+      b.type = "button";
+      b.addEventListener("click", () => { pickPart(l[far]); cards[l[far]].node.focus({ preventScroll: true }); });
+    });
+  }
+}
+
+/* ── 조작 ── */
+function reveal(i) {
+  const r = cards[i].node.getBoundingClientRect(), floor = $("panel").getBoundingClientRect().top;
+  if (r.top < 0 || r.bottom > floor) scrollBy({ top: r.top + r.height / 2 - floor / 2, behavior: still.matches ? "auto" : "smooth" });
+}
+function stop() { clearTimeout(S.timer); S.timer = 0; }
+function pickPart(i) { stop(); cancelAnimationFrame(S.raf); S.story = -1; S.t = 1; S.part = i; words(); paint(); if (i >= 0) reveal(i); }
+function go(story, beat) {
+  cancelAnimationFrame(S.raf);
+  S.part = -1; S.story = story; S.beat = beat; S.t = 1;
+  words();
+  if (story >= 0) {
+    if (hop(beat) && !still.matches) {
+      const from = performance.now();
+      const tick = now => { S.t = Math.min(1, Math.max(0, (now - from) / 600)); paint(); if (S.t < 1) S.raf = requestAnimationFrame(tick); };
+      S.t = 0; S.raf = requestAnimationFrame(tick);
+    }
+    reveal(partNo[beats()[beat].part]);
+  }
+  paint();
+}
+function move(d) { stop(); const n = S.beat + d; if (S.story >= 0 && n >= 0 && n < beats().length) go(S.story, n); else words(); }
+function auto() {
+  S.timer = setTimeout(() => {
+    if (S.beat + 1 >= beats().length) { stop(); words(); return; }
+    go(S.story, S.beat + 1); auto();
+  }, 2400 + beats()[S.beat].text.length * 60);
+}
+D.stories.forEach((s, i) => {
+  const b = el("button", "pick", s.name, $("picks"));
+  b.type = "button";
+  b.addEventListener("click", () => { stop(); go(S.story === i ? -1 : i, 0); });
+});
+$("prev").addEventListener("click", () => move(-1));
+$("next").addEventListener("click", () => move(1));
+$("close").addEventListener("click", () => pickPart(-1));
+$("play").addEventListener("click", () => {
+  if (S.timer) { stop(); words(); return; }
+  if (S.beat === beats().length - 1) go(S.story, 0);
+  auto(); words();
+});
+$("lang").addEventListener("click", () => { S.lang = S.lang === "ko" ? "en" : "ko"; words(); arrange(); paint(); });
+addEventListener("keydown", e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "Escape") pickPart(-1);
+  if (S.story >= 0 && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { e.preventDefault(); move(e.key === "ArrowRight" ? 1 : -1); }
+});
+
+/* ── 스스로 검사: 카드·라벨·선이 겹치거나 글자가 넘친 곳의 수 ── */
+function audit() {
+  let bad = 0;
+  const rect = n => ({ x: n.offsetLeft, y: n.offsetTop, r: n.offsetLeft + n.offsetWidth, b: n.offsetTop + n.offsetHeight });
+  const hit = (a, b, m) => a.x < b.r - m && b.x < a.r - m && a.y < b.b - m && b.y < a.b - m;
+  const boxes = cards.map(c => rect(c.node)), names = links.filter(l => l.shown).map(l => rect(l.label)), tops = heads.map(rect);
+  const solid = [...boxes, ...tops, ...names];
+  solid.forEach((a, i) => solid.slice(i + 1).forEach(b => { if (hit(a, b, 0.5)) bad++; }));
+  links.forEach(l => l.pts.slice(1).forEach((p, i) => {
+    const q = l.pts[i], s = { x: Math.min(p[0], q[0]) - 1, r: Math.max(p[0], q[0]) + 1, y: Math.min(p[1], q[1]) - 1, b: Math.max(p[1], q[1]) + 1 };
+    solid.forEach(b => { if (hit(s, b, 1.5)) bad++; });
+  }));
+  cards.forEach(c => { if (c.box.scrollWidth > c.node.clientWidth + 1 || c.box.offsetHeight > c.node.clientHeight + 1) bad++; });
+  links.forEach(l => { if (l.shown && l.label.scrollWidth > l.label.offsetWidth + 1) bad++; });
+  heads.forEach(h => { if (h.scrollWidth > h.offsetWidth + 1) bad++; });
+  if (film) for (const n of [$("panel"), $("cover")]) if (n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1) bad++;
+  return bad;
+}
+
+document.title = D.title;
+$("title").textContent = D.title; $("tagline").textContent = D.tagline;
+for (const n of [$("title"), $("tagline"), $("line"), $("picks"), map]) n.lang = D.lang;
+if (film && beatArg < 0) root.dataset.cover = "";
+if (film) {
+  el("p", "", D.title, $("cover")); el("p", "", D.tagline, $("cover"));
+  const o = el("ol", "", null, $("cover"));
+  D.zones.forEach((z, i) => { const li = el("li", "", null, o); li.style.setProperty("--c", `var(--z${i})`); el("b", "", i + 1, li); li.append(z.name); });
+}
+words(); arrange(); paint();
+if (shot) {
+  const w = film ? 960 : Math.ceil(map.offsetWidth + 80);
+  if (!film) document.body.style.width = w + "px";
+  root.dataset.shot = [w, film ? 600 : Math.ceil(document.body.getBoundingClientRect().height), audit()].join();
+} else {
+  let last = innerWidth;
+  root.dataset.audit = audit();
+  addEventListener("resize", () => { if (innerWidth !== last) { last = innerWidth; arrange(); paint(); root.dataset.audit = audit(); } });
+}
+})();
+</script>
+</body>
+</html>

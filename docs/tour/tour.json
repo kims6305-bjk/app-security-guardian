@@ -1,0 +1,374 @@
+{
+  "title": "내 웹앱 보안 점검, 가디언",
+  "tagline": "내가 만든 웹앱을 내 컴퓨터 안에서만 점검하고, 고칠 후보를 알려 줍니다",
+  "lang": "ko",
+  "zones": [
+    {
+      "id": "start",
+      "name": "시작"
+    },
+    {
+      "id": "mode",
+      "name": "네 가지 점검"
+    },
+    {
+      "id": "engine",
+      "name": "실제로 살피는 도구"
+    },
+    {
+      "id": "mine",
+      "name": "점검 대상"
+    }
+  ],
+  "parts": [
+    {
+      "id": "cli",
+      "zone": "start",
+      "name": "명령 창구",
+      "does": "점검 방식을 골라 실행하고 결과를 JSON 하나로 보여 준다",
+      "paths": [
+        "guardian.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "rules",
+      "zone": "start",
+      "name": "검사 규칙",
+      "does": "공개 규칙을 한 번 내려받아 두고, 직접 쓴 규칙을 더한다",
+      "paths": [
+        "fetch_rules.py",
+        "rules/guardian-custom.yml"
+      ],
+      "outside": false
+    },
+    {
+      "id": "scan",
+      "zone": "mode",
+      "name": "소스 점검",
+      "does": "코드 폴더를 받아 검사 네 가지를 차례로 돌린다",
+      "paths": [
+        "guardian.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "attack",
+      "zone": "mode",
+      "name": "공격 흉내 점검",
+      "does": "이미 알려진 약점이 통하는지 확인한다",
+      "paths": [
+        "guardian.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "blackbox",
+      "zone": "mode",
+      "name": "응답 점검",
+      "does": "켜 둔 앱의 보안 헤더, 쿠키, 열린 설정 화면을 본다",
+      "paths": [
+        "guardian.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "mcp",
+      "zone": "mode",
+      "name": "MCP 서버 점검",
+      "does": "AI가 쓰는 도구 목록이 아무에게나 열려 있는지 본다",
+      "paths": [
+        "guardian.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "ast",
+      "zone": "engine",
+      "name": "파이썬 문법 검사",
+      "does": "코드를 실행하지 않고 읽어서 위험한 호출을 찾는다",
+      "paths": [
+        "origin.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "scanners",
+      "zone": "engine",
+      "name": "공개 스캐너 3종",
+      "does": "위험한 코드, 새어 나간 비밀키, 취약한 부품을 찾는다",
+      "paths": [],
+      "outside": true
+    },
+    {
+      "id": "nuclei",
+      "zone": "engine",
+      "name": "nuclei",
+      "does": "알려진 약점 목록으로 앱에 요청을 보내 본다",
+      "paths": [],
+      "outside": true
+    },
+    {
+      "id": "gate",
+      "zone": "engine",
+      "name": "주소 문지기",
+      "does": "내 컴퓨터 주소만 통과시키고 응답 헤더를 살핀다",
+      "paths": [
+        "runner.py"
+      ],
+      "outside": false
+    },
+    {
+      "id": "app",
+      "zone": "mine",
+      "name": "내 웹앱",
+      "does": "점검받는 코드 폴더와, 내 컴퓨터에 켜 둔 서버",
+      "paths": [],
+      "outside": true
+    }
+  ],
+  "links": [
+    {
+      "from": "cli",
+      "to": "scan",
+      "says": "scan을 고르면",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "\"mcp\": mcp}.get(a.mode, scan)"
+      }
+    },
+    {
+      "from": "cli",
+      "to": "attack",
+      "says": "attack을 고르면",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "\"attack\": attack, \"mcp\": mcp}"
+      }
+    },
+    {
+      "from": "cli",
+      "to": "blackbox",
+      "says": "blackbox를 고르면",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "fn = {\"blackbox\": blackbox"
+      }
+    },
+    {
+      "from": "cli",
+      "to": "mcp",
+      "says": "mcp를 고르면",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "\"mcp\": mcp}.get(a.mode, scan)"
+      }
+    },
+    {
+      "from": "rules",
+      "to": "scanners",
+      "says": "규칙을 건넴",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "cmd += [\"--config\", r]"
+      }
+    },
+    {
+      "from": "scan",
+      "to": "ast",
+      "says": "파이썬 파일 맡김",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "code, rep = origin.whitebox(root, True)"
+      }
+    },
+    {
+      "from": "scan",
+      "to": "scanners",
+      "says": "차례로 실행",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "tools = [_tool(\"semgrep\", _semgrep, root), _tool(\"gitleaks\", _gitleaks, root),"
+      }
+    },
+    {
+      "from": "attack",
+      "to": "nuclei",
+      "says": "명령으로 실행",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "rc, out, err = _run(jail + cmd, timeout=timeout)"
+      }
+    },
+    {
+      "from": "attack",
+      "to": "gate",
+      "says": "주소 확인",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "port, _ = runner.validate_url(url)  # loopback http only"
+      }
+    },
+    {
+      "from": "blackbox",
+      "to": "gate",
+      "says": "주소 확인과 요청",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "code, rep = runner.run(url, authorized)"
+      }
+    },
+    {
+      "from": "mcp",
+      "to": "gate",
+      "says": "주소 확인",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "port, path = runner.validate_url(url)  # loopback http only"
+      }
+    },
+    {
+      "from": "ast",
+      "to": "app",
+      "says": "코드 읽기",
+      "proof": {
+        "path": "origin.py",
+        "quote": "data = _read_py(path)"
+      }
+    },
+    {
+      "from": "scanners",
+      "to": "app",
+      "says": "코드 훑기",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "rc, out, err = _run(cmd + [root])"
+      }
+    },
+    {
+      "from": "nuclei",
+      "to": "app",
+      "says": "이 앱에 접속",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "cmd = [\"nuclei\", \"-u\", url, \"-jsonl\""
+      }
+    },
+    {
+      "from": "gate",
+      "to": "app",
+      "says": "헤더용 GET 한 번",
+      "proof": {
+        "path": "runner.py",
+        "quote": "conn.request(\"GET\", path, headers="
+      }
+    },
+    {
+      "from": "mcp",
+      "to": "app",
+      "says": "목록만 묻기",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "c.request(\"POST\", path, body=json.dumps(msg), headers=headers)"
+      }
+    },
+    {
+      "from": "blackbox",
+      "to": "app",
+      "says": "설정 화면 등 확인",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "st, _, body = _get(port, p)"
+      }
+    }
+  ],
+  "stories": [
+    {
+      "name": "코드에서 위험한 곳 찾기",
+      "beats": [
+        {
+          "part": "cli",
+          "text": "내 앱이라고 밝히고 scan을 시킨다"
+        },
+        {
+          "part": "scan",
+          "text": "소스 점검이 켜져, 코드를 살필 도구를 하나씩 부른다"
+        },
+        {
+          "part": "scanners",
+          "text": "위험한 코드, 새어 나간 비밀키, 취약한 부품을 내 컴퓨터 안에서 찾는다"
+        },
+        {
+          "part": "scan",
+          "text": "찾은 것을 한데 모은다. 못 돌린 검사가 있으면 깨끗하다고 하지 않는다"
+        },
+        {
+          "part": "cli",
+          "text": "고칠 후보를 JSON 하나로 받아 사람이 확인한다"
+        }
+      ]
+    },
+    {
+      "name": "켜 둔 앱 살펴보기",
+      "beats": [
+        {
+          "part": "cli",
+          "text": "앱을 내 컴퓨터에 켜 두고 blackbox를 시킨다"
+        },
+        {
+          "part": "blackbox",
+          "text": "앱의 응답에서 무엇을 볼지 정해 둔 점검을 시작한다"
+        },
+        {
+          "part": "gate",
+          "text": "주소가 127.0.0.1이 아니면 요청을 보내지 않고 거부한다"
+        },
+        {
+          "part": "app",
+          "text": "응답의 보안 헤더와 쿠키 설정을 보고 빠진 것을 알린다"
+        }
+      ]
+    },
+    {
+      "name": "MCP 서버 들여다보기",
+      "beats": [
+        {
+          "part": "cli",
+          "text": "내가 켠 MCP 서버 주소를 주고 mcp를 시킨다"
+        },
+        {
+          "part": "mcp",
+          "text": "서버에 보낼 수 있는 요청은 읽기용 세 가지로 묶여 있다"
+        },
+        {
+          "part": "app",
+          "text": "인증 없이 도구 목록이 나오는지, 설명에 숨은 지시가 있는지 본다"
+        }
+      ]
+    }
+  ],
+  "built": {
+    "files": {
+      "fetch_rules.py": {
+        "at": "fetch_rules.py",
+        "id": "371f47617a0634ec602a47eb75af550ad3cde8d2"
+      },
+      "guardian.py": {
+        "at": "guardian.py",
+        "id": "98724e5fb2bb2032235818e57c4d053602c2094f"
+      },
+      "origin.py": {
+        "at": "origin.py",
+        "id": "e498e1a8bd9d054bd61969714bd4c10f4379f3aa"
+      },
+      "rules/guardian-custom.yml": {
+        "at": "rules/guardian-custom.yml",
+        "id": "bb0b1bfbe275b8515efd40ba0f473f460735097a"
+      },
+      "runner.py": {
+        "at": "runner.py",
+        "id": "8ffbd7ae258daf7f8c537f0935066e02043c344e"
+      }
+    }
+  }
+}
