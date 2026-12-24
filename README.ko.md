@@ -1,5 +1,7 @@
 # app-security-guardian (가디언)
 
+![app-security-guardian](docs/images/cover.png)
+
 [English](README.md) · **한국어**
 
 > **v0.6 새 기능 — [`mcp` 모드](#mcp-모드-v06):** 로컬에서 띄운 내 MCP 서버를 읽기 전용으로 점검합니다 — 인증 없이 열리는 도구 목록, 인증 없이 부를 수 있는 쓰기·실행형 도구, 도구 설명에 숨겨 넣은 지시문(tool poisoning). 버전별 변경: [CHANGELOG](CHANGELOG.md).

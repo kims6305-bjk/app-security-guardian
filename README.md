@@ -1,5 +1,7 @@
 # app-security-guardian
 
+![app-security-guardian](docs/images/cover.png)
+
 **English** · [한국어](README.ko.md)
 
 > **New in v0.6 — [`mcp` mode](#mcp-mode-v06):** read-only exposure check for an MCP server you run locally — unauthenticated tool list, write/exec tools reachable without credentials, and hidden instructions planted in tool descriptions (tool poisoning). All versions: [CHANGELOG](CHANGELOG.md).
