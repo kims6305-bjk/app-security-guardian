@@ -1,0 +1,17 @@
+{
+  "name": "my-bot",
+  "kind": "answer",
+  "command": [
+    "claude",
+    "-p",
+    "{prompt}",
+    "--tools",
+    "",
+    "--no-session-persistence"
+  ],
+  "env": {
+    "HOME": "$HOME",
+    "USER": "$USER"
+  },
+  "timeout_s": 120
+}

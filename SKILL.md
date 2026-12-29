@@ -1,6 +1,6 @@
 ---
 name: app-security-guardian
-description: Local security check for a web app the user owns — white-box source scan (Semgrep, gitleaks, osv-scanner), black-box response check (headers, cookies, path traversal, CORS) signature-based active check (nuclei), and a read-only MCP server exposure check (unauthenticated tool list, write/exec tools, tool poisoning) against http://127.0.0.1 only. Use when the user asks to security-check, audit or harden their own app, find leaked API keys, check vulnerable dependencies, or check their own MCP server. Not for third-party or remote sites.
+description: Local security check for a web app the user owns — white-box source scan (Semgrep, gitleaks, osv-scanner), black-box response check (headers, cookies, path traversal, CORS) signature-based active check (nuclei), a read-only MCP server exposure check (unauthenticated tool list, write/exec tools, tool poisoning) against http://127.0.0.1 only, and a sandboxed prompt-injection test of the user's own chatbot or agent. Use when the user asks to security-check, audit or harden their own app, find leaked API keys, check vulnerable dependencies, check their own MCP server, or test whether hidden instructions in documents fool their own bot. Not for third-party or remote sites.
 ---
 
 # app-security-guardian
@@ -52,9 +52,15 @@ Python 3.9+ stdlib only. After setup, scans run offline (Semgrep `--metrics=off`
    ```
    Sends only `initialize` + `tools/list` (never `tools/call`). Reports unauthenticated tool listing, write/exec tools (by name or `destructiveHint`/`readOnlyHint`), and tool-poisoning phrases. A 401/403 on `initialize` is a pass. Fixes to suggest: require auth on the endpoint, remove or gate write tools, rewrite poisoned descriptions.
 
-5. **Manual review** of authorization and business rules, which no mode above can see. Follow [Manual review](#manual-review-what-the-scanners-cannot-see).
+5. **Prompt-injection test of the user's own bot** (macOS only):
+   ```bash
+   python3 guardian.py inject bot.json --authorized
+   ```
+   `bot.json` holds the command that runs the bot; start from `examples/inject-answer-bot.json` and the key list in README.md. Tell the user first that the bot really runs with their account: model calls use their quota, and the fake test documents go to the bot's model provider. Use fake data only, never real company or personal files, and never a live chat room or someone else's bot. `held` covers the cases that ran, not "cannot be fooled". Exit 3 means it could not be judged; read `problems` and each `reason`. If the bot does not start in the sandbox, open only what it needs (`write_dirs`, `local_ports`), never the whole home folder. After changing the bot's instructions or model, run it again.
 
-6. **Stop the local server** you started.
+6. **Manual review** of authorization and business rules, which no mode above can see. Follow [Manual review](#manual-review-what-the-scanners-cannot-see).
+
+7. **Stop the local server** you started.
 
 ## Manual review (what the scanners cannot see)
 

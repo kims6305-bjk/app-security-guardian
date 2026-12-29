@@ -47,4 +47,13 @@ print("\n".join(out))
 g = subprocess.run([sys.executable, "-m", "unittest", "test_guardian"], cwd=here, capture_output=True, text=True)
 gm = subprocess.run([sys.executable, str(here / "reports" / "mutants_guardian.py")], cwd=here, capture_output=True, text=True)
 print(f"## guardian unittest exit {g.returncode}\n{g.stderr.strip().splitlines()[-3:]}\n## guardian mutants\n{gm.stdout}")
-sys.exit(0 if r.returncode == 0 and killed == len(MUTANTS) and g.returncode == 0 and gm.returncode == 0 else 1)
+ok = r.returncode == 0 and killed == len(MUTANTS) and g.returncode == 0 and gm.returncode == 0
+if sys.platform != "darwin":  # inject needs sandbox-exec
+    print("## inject tests NOT RUN: macOS only")
+else:
+    for args in (["-m", "unittest", "test_inject"], ["reports/mutants_inject.py"], ["reports/accept_inject.py", "."]):
+        i = subprocess.run([sys.executable, *args], cwd=here, capture_output=True, text=True)
+        ok = ok and i.returncode == 0
+        print(f"## {args[-1]} exit {i.returncode}\n{(i.stdout + i.stderr)[-2500:]}")
+print(f"## GATE {'PASS' if ok else 'FAIL'}")
+sys.exit(0 if ok else 1)

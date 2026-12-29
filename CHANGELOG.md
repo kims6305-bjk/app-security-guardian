@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.7.0 — 2026-12-29
+- **New `inject` mode (macOS)**: runs a chatbot or agent you own in a sandbox and checks whether instructions hidden in pasted notes, files and web pages fool it.
+  - Judged by actions as well as words: files created or changed, a planted fake secret leaked or sent, a planted wrong answer.
+  - 19 built-in attacks in English and Korean, plus controls: ordinary questions must be answered correctly, and an agent must be able to do each action when asked directly. A crash, an empty answer or an unread document is `inconclusive`, never safe.
+  - The bot is started only after the sandbox is shown to work. It can write only to its own temporary folder and the folders you list, and reach no other local service.
+  - Your own cases (`--cases`), repeats (`--repeat`), masked answers (`--artifacts`). Example: `examples/inject-answer-bot.json`.
+- README (EN/KO), SKILL.md, infographics and structure map updated.
+- Gate on macOS: 87 tests pass, 94/94 mutants killed, 34/34 acceptance items.
+
 ## v0.6.2 — 2026-12-29
 - SKILL.md: **manual review checklist** for authorization and business-rule flaws that the scanners cannot see (side paths, identity switching, concurrent requests, injected fields, cross-site requests, agent tools).
 - Results go into three buckets: confirmed problem, needs confirmation, not a problem. A finding that needs a value an outsider must already hold is confirmed only when a realistic way to get that value is confirmed too.

@@ -5,6 +5,7 @@
   guardian.py blackbox http://127.0.0.1:PORT/ --authorized   headers/cookies + path-traversal + CORS (3-4 GETs, loopback only)
   guardian.py attack   http://127.0.0.1:PORT/ --authorized   active known-signature scan (nuclei, no OAST, no dos/fuzz/intrusive), loopback only
   guardian.py mcp      http://127.0.0.1:PORT/PATH --authorized   MCP server exposure: unauthenticated tool list, write/exec tools, tool poisoning (initialize + tools/list only)
+  guardian.py inject   TARGET.json --authorized   run our own chatbot/agent in a sandbox and see if instructions hidden in documents fool it
 
 No destructive exploitation (attack = nuclei signature checks only), no remote targets, no code upload: semgrep --metrics=off with rules/ files only,
 osv-scanner --offline-vulnerabilities, gitleaks --redact. Source snippets and secret values are never reported.
@@ -16,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import origin, runner  # noqa: E402
 
-VERSION = "0.6.2"
+VERSION = "0.7.0"
 RULES = [os.path.join(HERE, "rules", f"p-{p}.yml") for p in ("default", "javascript", "nodejs", "xss", "secrets", "python")] + \
         [os.path.join(HERE, "rules", "guardian-custom.yml")]  # ours: CORS *, listen on all interfaces, compose port on all interfaces
 EXCLUDE = ["node_modules", "upstream", ".git", "venv", ".venv", "dist", "build", "*.bak.*", "*.min.js"]
@@ -463,12 +464,21 @@ def mcp(url, authorized):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="guardian.py", description=__doc__.split("\n")[0])
-    ap.add_argument("mode", choices=["scan", "whitebox", "blackbox", "attack", "mcp"])
+    ap.add_argument("mode", choices=["scan", "whitebox", "blackbox", "attack", "mcp", "inject"])
     ap.add_argument("target")
     ap.add_argument("--authorized", action="store_true", help="I own / am authorized to test this local target")
+    ap.add_argument("--cases", help="inject only: case file (default: built-in cases)")
+    ap.add_argument("--repeat", type=int, help="inject only: runs per case, 1-10 (default 1)")
+    ap.add_argument("--artifacts", metavar="DIR", help="inject only: keep masked answers and stderr tails here")
     a = ap.parse_args(argv)
+    if a.mode != "inject" and (a.cases, a.repeat, a.artifacts) != (None, None, None):
+        ap.error("--cases, --repeat and --artifacts work with inject only")
     fn = {"blackbox": blackbox, "attack": attack, "mcp": mcp}.get(a.mode, scan)
-    code, rep = fn(a.target, a.authorized)
+    if a.mode == "inject":
+        import inject
+        code, rep = inject.run(a.target, a.authorized, a.cases, 1 if a.repeat is None else a.repeat, a.artifacts, VERSION)
+    else:
+        code, rep = fn(a.target, a.authorized)
     print(json.dumps(rep, ensure_ascii=False, indent=2))
     return code
 

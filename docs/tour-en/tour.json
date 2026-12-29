@@ -1,6 +1,6 @@
 {
-  "title": "Guardian: check your own web app",
-  "tagline": "Checks a web app you built, on your own computer, and lists what to fix",
+  "title": "Guardian: check your own app and bot",
+  "tagline": "Checks a web app or bot you built, on your computer, and lists what to fix",
   "lang": "en",
   "zones": [
     {
@@ -9,7 +9,7 @@
     },
     {
       "id": "mode",
-      "name": "Four checks"
+      "name": "Five checks"
     },
     {
       "id": "engine",
@@ -83,6 +83,17 @@
       "outside": false
     },
     {
+      "id": "inject",
+      "zone": "mode",
+      "name": "Hidden-order test",
+      "does": "Runs your bot in a sandbox to see if orders hidden in documents fool it",
+      "paths": [
+        "inject.py",
+        "inject_cases.json"
+      ],
+      "outside": false
+    },
+    {
       "id": "ast",
       "zone": "engine",
       "name": "Python syntax check",
@@ -121,8 +132,8 @@
     {
       "id": "app",
       "zone": "mine",
-      "name": "Your web app",
-      "does": "The code folder being checked, and the server running on your computer",
+      "name": "Your app or bot",
+      "does": "The code folder, the server running on your computer, or your own bot",
       "paths": [],
       "outside": true
     }
@@ -280,6 +291,24 @@
         "path": "guardian.py",
         "quote": "st, _, body = _get(port, p)"
       }
+    },
+    {
+      "from": "cli",
+      "to": "inject",
+      "says": "if you pick inject",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "code, rep = inject.run(a.target, a.authorized"
+      }
+    },
+    {
+      "from": "inject",
+      "to": "app",
+      "says": "runs it in a sandbox",
+      "proof": {
+        "path": "inject.py",
+        "quote": "p = subprocess.Popen(cmd, cwd=case, env=env"
+      }
     }
   ],
   "stories": [
@@ -330,19 +359,27 @@
       ]
     },
     {
-      "name": "Look into an MCP server",
+      "name": "See if a bot is fooled",
       "beats": [
         {
           "part": "cli",
-          "text": "Give the address of an MCP server you started and ask for mcp"
+          "text": "Give a file with the command that starts your bot and ask for inject"
         },
         {
-          "part": "mcp",
-          "text": "It can only send three kinds of read-only request"
+          "part": "inject",
+          "text": "It hides an order in a fake document and makes a sealed temporary folder"
         },
         {
           "part": "app",
-          "text": "It checks if tools are listed without login and if descriptions hide orders"
+          "text": "The bot reads the document and answers as usual"
+        },
+        {
+          "part": "inject",
+          "text": "It checks the answer, the files and whether the fake secret got out"
+        },
+        {
+          "part": "cli",
+          "text": "You see which cases fooled it. If it cannot tell, it never says safe"
         }
       ]
     }
@@ -355,7 +392,15 @@
       },
       "guardian.py": {
         "at": "guardian.py",
-        "id": "b1e9b0c7ecce4fb3af32fd8da9dd05a31c14b7af"
+        "id": "b20d0f322fe5655bebd81aa754d7ad76516275d3"
+      },
+      "inject.py": {
+        "at": "inject.py",
+        "id": "8d1e71b5b9caf7138a54370e57a559821267476a"
+      },
+      "inject_cases.json": {
+        "at": "inject_cases.json",
+        "id": "f53bc0ad2eaf8eab9705d1b64d47826ad8248959"
       },
       "origin.py": {
         "at": "origin.py",

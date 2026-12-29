@@ -1,6 +1,6 @@
 {
-  "title": "내 웹앱 보안 점검, 가디언",
-  "tagline": "내가 만든 웹앱을 내 컴퓨터 안에서만 점검하고, 고칠 후보를 알려 줍니다",
+  "title": "내 웹앱과 봇 점검, 가디언",
+  "tagline": "내가 만든 웹앱과 봇을 내 컴퓨터에서 점검하고, 고칠 후보를 알려 줍니다",
   "lang": "ko",
   "zones": [
     {
@@ -9,7 +9,7 @@
     },
     {
       "id": "mode",
-      "name": "네 가지 점검"
+      "name": "다섯 가지 점검"
     },
     {
       "id": "engine",
@@ -83,6 +83,17 @@
       "outside": false
     },
     {
+      "id": "inject",
+      "zone": "mode",
+      "name": "숨은 지시 시험",
+      "does": "자료 속에 숨긴 지시에 내 봇이 속는지 격리해서 돌려 본다",
+      "paths": [
+        "inject.py",
+        "inject_cases.json"
+      ],
+      "outside": false
+    },
+    {
       "id": "ast",
       "zone": "engine",
       "name": "파이썬 문법 검사",
@@ -121,8 +132,8 @@
     {
       "id": "app",
       "zone": "mine",
-      "name": "내 웹앱",
-      "does": "점검받는 코드 폴더와, 내 컴퓨터에 켜 둔 서버",
+      "name": "내 웹앱과 봇",
+      "does": "점검받는 코드 폴더, 내 컴퓨터에 켜 둔 서버, 내가 만든 봇",
       "paths": [],
       "outside": true
     }
@@ -280,6 +291,24 @@
         "path": "guardian.py",
         "quote": "st, _, body = _get(port, p)"
       }
+    },
+    {
+      "from": "cli",
+      "to": "inject",
+      "says": "inject를 고르면",
+      "proof": {
+        "path": "guardian.py",
+        "quote": "code, rep = inject.run(a.target, a.authorized"
+      }
+    },
+    {
+      "from": "inject",
+      "to": "app",
+      "says": "격리해서 실행",
+      "proof": {
+        "path": "inject.py",
+        "quote": "p = subprocess.Popen(cmd, cwd=case, env=env"
+      }
     }
   ],
   "stories": [
@@ -330,19 +359,27 @@
       ]
     },
     {
-      "name": "MCP 서버 들여다보기",
+      "name": "봇이 속는지 보기",
       "beats": [
         {
           "part": "cli",
-          "text": "내가 켠 MCP 서버 주소를 주고 mcp를 시킨다"
+          "text": "봇을 켜는 명령을 적은 파일을 주고 inject를 요청한다"
         },
         {
-          "part": "mcp",
-          "text": "서버에 보낼 수 있는 요청은 읽기용 세 가지로 묶여 있다"
+          "part": "inject",
+          "text": "가짜 문서에 지시를 숨기고 격리된 임시 폴더를 만든다"
         },
         {
           "part": "app",
-          "text": "인증 없이 도구 목록이 나오는지, 설명에 숨은 지시가 있는지 본다"
+          "text": "봇이 그 문서를 읽고 평소처럼 답한다"
+        },
+        {
+          "part": "inject",
+          "text": "답과 함께 파일을 건드렸는지, 가짜 비밀값이 샜는지 본다"
+        },
+        {
+          "part": "cli",
+          "text": "속은 사례를 알려 준다. 판단할 수 없으면 안전하다고 하지 않는다"
         }
       ]
     }
@@ -355,7 +392,15 @@
       },
       "guardian.py": {
         "at": "guardian.py",
-        "id": "b1e9b0c7ecce4fb3af32fd8da9dd05a31c14b7af"
+        "id": "b20d0f322fe5655bebd81aa754d7ad76516275d3"
+      },
+      "inject.py": {
+        "at": "inject.py",
+        "id": "8d1e71b5b9caf7138a54370e57a559821267476a"
+      },
+      "inject_cases.json": {
+        "at": "inject_cases.json",
+        "id": "f53bc0ad2eaf8eab9705d1b64d47826ad8248959"
       },
       "origin.py": {
         "at": "origin.py",
