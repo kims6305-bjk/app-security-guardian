@@ -52,7 +52,42 @@ Python 3.9+ stdlib only. After setup, scans run offline (Semgrep `--metrics=off`
    ```
    Sends only `initialize` + `tools/list` (never `tools/call`). Reports unauthenticated tool listing, write/exec tools (by name or `destructiveHint`/`readOnlyHint`), and tool-poisoning phrases. A 401/403 on `initialize` is a pass. Fixes to suggest: require auth on the endpoint, remove or gate write tools, rewrite poisoned descriptions.
 
-5. **Stop the local server** you started.
+5. **Manual review** of authorization and business rules, which no mode above can see. Follow [Manual review](#manual-review-what-the-scanners-cannot-see).
+
+6. **Stop the local server** you started.
+
+## Manual review (what the scanners cannot see)
+
+Read for design-level flaws in authorization and business logic. Check only web apps the user owns, for defense. Read the code and confirm on a local copy. Do not skip this when scans are clean. In one real rating app, this review found "reissuing an anonymous uid bypasses one rating per person and the hourly limit", which 35 scan candidates had missed.
+
+### Answer each question with a code location or a run result
+- **Changing others' data:** Can any logged-in user change or delete someone else's data? Tell apart the server blocking it and the screen only hiding the button.
+- **Side paths:** The main screen is blocked, but are downloads, scheduled jobs, admin features, or retries open? Test create, update, and delete, not just reads.
+- **Text run as code:** Does text from a user or an external API execute on another person's screen?
+- **Mixed-up responses:** Does a response meant for one person stay in an intermediate cache or browser and show to someone else?
+- **Switching identity:** Do rate limits and "once per person" still hold after logout, expiry, a permission change, or a reissued anonymous account?
+- **Concurrent requests:** Do many identical requests sent at once break "only once" or stock counts?
+- **Injected fields:** If you add `role`, `user_id`, `is_admin`, or an amount that the screen does not send, is it saved? Do not trust the response; judge by the value you read back.
+- **Cross-site requests:** Can another website the owner opens secretly send a change request to the app? Always check apps that recognize the owner only by IP or private network.
+- **Agents and bots:** Do tool descriptions hide instructions? Does one key unlock permissions for many tools? Does a read-only process inherit a write key through environment variables?
+
+### Test
+- Before running, write the conditions for pass, fail, and cannot tell.
+- Compare using two test accounts you created.
+- See the test actually fail before you fix anything. Do not count a test that was only planned as a pass.
+- For cross-site requests, send a POST with `Origin: https://evil.example` + `Content-Type: text/plain` to a copy of the app. If a file changes, it is a problem. Fix it by checking Origin/Sec-Fetch-Site on state-changing POSTs. `scan` and `attack` do not catch this.
+- When grouping by IP in Supabase, use only `cf-connecting-ip` from `request.headers`. `x-forwarded-for` can be forged because client values are mixed in. Cloudflare rejects a forged cf header with error 1000 (measured 2026-11-01). Keep IP hashes in a private schema outside the public API, and only for a short time.
+
+### Sort results into three buckets
+- **Confirmed problem:** Confirmed by code or a run. Keep it if there is evidence, even if the impact is small or it only slows things down.
+- **Needs confirmation:** Plausible, but a link is missing. Also write what to check and which bucket each result would move it to.
+- **Not a problem:** You confirmed a safeguard or intended behavior. Write the evidence.
+
+Follow these rules when choosing a bucket.
+- If an outsider must already hold some value, it is a "Confirmed problem" only when you have also confirmed a realistic way to get that value. Success because the reviewer holds all the test accounts is not evidence. If you do not know a way, use "Needs confirmation".
+- Compare public features with the public scope in the product spec (PRD), and report only what exceeds it. If the PRD does not cover it, do not assert a problem; use "Needs confirmation".
+- Do not use "Confirmed problem" only because you could not find material.
+- If the PRD and the code differ, do not decide which is right. Write both and ask the owner.
 
 ## Exit codes
 

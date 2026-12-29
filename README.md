@@ -129,7 +129,7 @@ When used as a skill, the agent turns findings into fixes: security headers (CSP
 ## Limitations
 
 - Findings are **candidates for a human to confirm** — not a certification and not a full penetration test.
-- `attack` is signature-based: it will not find business-logic flaws, auth bypasses or novel bug classes.
+- `attack` is signature-based: it will not find business-logic flaws, auth bypasses or novel bug classes. When used as an agent skill, [SKILL.md](SKILL.md#manual-review-what-the-scanners-cannot-see) gives the agent a manual review checklist for these; its results depend on the agent and are not part of the exit code.
 - `attack` sends about 17,000 requests, including POSTs. Run it against a throwaway copy, not an instance holding real data. A server with a tiny accept queue (Python's `http.server` defaults to 5) refuses most of them and ends as PARTIAL; raise `request_queue_size` and rerun.
 - Data-flow (taint) coverage is whatever the public Semgrep rules provide.
 - `mcp` judges tools by name, annotations and known phrases. A write tool with a harmless name and no annotation, or poisoning worded in a new way, is missed. Only Streamable HTTP is supported (no stdio, no legacy SSE transport), and it does not test the server's auth itself — only whether unauthenticated listing works.
