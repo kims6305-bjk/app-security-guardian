@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.8.0 — 2026-12-30
+- **New `dnscheck.py`**: tells you whether this computer's DNS, or a resolver you name with `--server`, blocks known-malicious domains.
+  - Looks up one normal domain and three test domains published by filter vendors. Never connects to them and changes no settings.
+  - Offline, a timeout, or a test domain that no longer exists is exit 3 (could not tell), never a pass.
+- The five `guardian.py` modes are unchanged (only the reported version number moved).
+- README (EN/KO), SKILL.md and infographics updated.
+- Checked on macOS: 87 tests pass, 34/34 acceptance items; DNS check 9/9 cases, 7/7 mutants. The 94 mutants of the unchanged modes were last run in full on v0.7.0 (94/94 killed).
+
 ## v0.7.0 — 2026-12-29
 - **New `inject` mode (macOS)**: runs a chatbot or agent you own in a sandbox and checks whether instructions hidden in pasted notes, files and web pages fool it.
   - Judged by actions as well as words: files created or changed, a planted fake secret leaked or sent, a planted wrong answer.

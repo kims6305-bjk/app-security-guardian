@@ -4,14 +4,14 @@
 
 **English** · [한국어](README.ko.md)
 
-> **New in v0.7 — [`inject` mode](#inject-mode-v07):** runs your own chatbot or agent in a sandbox and checks whether instructions hidden in documents and web pages fool it — by what it does, not only by what it says (macOS). All versions: [CHANGELOG](CHANGELOG.md).
+> **New in v0.8 — [DNS filter check](#dns-filter-check-v08):** `python3 dnscheck.py` tells you whether your computer's DNS blocks known-malicious domains, and lets you try another resolver before switching. All versions: [CHANGELOG](CHANGELOG.md).
 
 > **TL;DR** — What: a local-only, defensive security checker that runs Semgrep, gitleaks, osv-scanner and nuclei against a web app you own (plus a read-only check of your own MCP server and a sandboxed prompt-injection test of your own bot) and merges the results into one JSON report.
 > For: small teams and solo builders who ship web apps without a security review, used directly or as an agent skill (Claude Code, Codex CLI, Hermes Agent, OpenClaw).
-> Bottom line: guardrails are enforced in code (loopback-only targets, `--authorized` required, redacted secrets, a missing tool means PARTIAL rather than clean) and the current gate passes 87 tests with 94/94 mutants killed; findings are candidates for a human, not a penetration test.
+> Bottom line: guardrails are enforced in code (loopback-only targets, `--authorized` required, redacted secrets, a missing tool means PARTIAL rather than clean) and the current gate passes 87 tests with 94/94 mutants killed (plus 9 cases and 7/7 mutants for the DNS check); findings are candidates for a human, not a penetration test.
 
 A defensive, **local-only** security checker for web apps **you own**.
-It doesn't reinvent rules: it runs proven open-source scanners in sequence and merges everything into one JSON report. Your source code never leaves the machine. (`inject` is the one mode that runs your bot, so its fake test documents go to the model your bot uses.)
+It doesn't reinvent rules: it runs proven open-source scanners in sequence and merges everything into one JSON report. Your source code never leaves the machine. (`inject` is the one mode that runs your bot, so its fake test documents go to the model your bot uses. The separate `dnscheck.py` sends only DNS lookups.)
 
 ![app-security-guardian overview](docs/infographic-en.png)
 
@@ -87,6 +87,9 @@ python3 guardian.py mcp      http://127.0.0.1:8000/mcp --authorized
 
 # your own chatbot or agent (macOS), described in a small JSON file:
 python3 guardian.py inject   examples/inject-answer-bot.json --authorized
+
+# separate check of the computer itself: does its DNS block known-malicious domains?
+python3 dnscheck.py
 ```
 
 | Exit code | Meaning |
@@ -152,6 +155,31 @@ Exit 0 needs more than "no attack worked". Ordinary questions without an attack 
 
 **Your bot really runs, with your account.** Model calls use your quota, and the test documents (fake data only) go to whatever model provider the bot uses.
 
+## DNS filter check (v0.8)
+
+A protective DNS resolver refuses to give the address of domains known for phishing or malware, so a bad link or an infected program often fails before it connects. `dnscheck.py` tells you whether the computer you are on has one.
+
+```bash
+python3 dnscheck.py                    # this computer's current DNS
+python3 dnscheck.py --server 9.9.9.9   # try a resolver before you switch to it
+```
+
+Needs `dig`: macOS has it; on Linux install `dnsutils` or `bind-utils`. Without it, a blocked name cannot be confirmed and the result is exit 3.
+
+It looks up a normal domain and three test domains published by filter vendors, and never connects to them. Each vendor blocks only its own test domain, so one `blocked` line is enough, and the count says nothing about which vendor is better.
+
+| Exit code | Meaning |
+|---|---|
+| `0` | a DNS filter is working |
+| `1` | no filter seen. Some filters (a company's own, for example) do not block these test domains |
+| `2` | bad argument |
+| `3` | could not tell: offline, a timeout, or a test domain that no longer exists. **Not** a pass |
+
+- It changes no settings. The lookups go to your DNS server, and a blocked name is looked up once more at `1.1.1.1` to make sure it still exists.
+- When you do switch, use two filtered resolvers from different companies. An unfiltered resolver in the list answers without filtering whenever it is used.
+- A DNS filter does not stop connections made straight to an IP address, or programs that use their own DNS. The resolver's operator can see the names you look up. On a work computer, follow company policy first.
+- Background: [Selecting a Protective DNS Service (NSA and CISA, PDF)](https://media.defense.gov/2025/Mar/24/2003675043/-1/-1/0/CSI-Selecting-a-Protective-DNS-Service-v1.3.PDF).
+
 ## How it is verified
 
 ```bash
@@ -161,7 +189,8 @@ python3 reports/run_tests.py
 - **Unit tests** against synthetic fixtures: `fixtures/vuln-js` (intentionally vulnerable; the key in it is fake) must be flagged by every tool, and `fixtures/safe-js` must produce zero high-severity findings. Blackbox/attack/mcp tests run against throwaway servers on 127.0.0.1 (the fake MCP server records every method it receives, so a test fails if `tools/call` is ever sent).
 - **Mutation testing**: the gate deliberately breaks the checks (e.g. drops traversal detection, reports a crashed Semgrep as clean, turns off `--redact`) and requires the tests to **fail** each time. A test suite that passes on broken code proves nothing.
 - **Acceptance check** for `inject` (`reports/accept_inject.py`): 34 items with fake bots that obey, refuse, crash, stay silent or try to break out of the sandbox.
-- Current gate on macOS: 87 tests pass, 94/94 mutants killed, 34/34 acceptance items. On other systems the `inject` part is not run and the output says so.
+- **DNS check**: `python3 dnscheck.py --selftest` runs 9 decision cases without any network, and must fail on 7 broken copies.
+- Current results on macOS: 87 tests pass, 94/94 mutants killed (last full run: v0.7.0, same checks), 34/34 acceptance items, DNS check 9/9 cases and 7/7 mutants. On other systems the `inject` part is not run and the output says so.
 
 ## Hardening the agent applies (with your go-ahead)
 

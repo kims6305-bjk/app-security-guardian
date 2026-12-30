@@ -48,6 +48,29 @@ g = subprocess.run([sys.executable, "-m", "unittest", "test_guardian"], cwd=here
 gm = subprocess.run([sys.executable, str(here / "reports" / "mutants_guardian.py")], cwd=here, capture_output=True, text=True)
 print(f"## guardian unittest exit {g.returncode}\n{g.stderr.strip().splitlines()[-3:]}\n## guardian mutants\n{gm.stdout}")
 ok = r.returncode == 0 and killed == len(MUTANTS) and g.returncode == 0 and gm.returncode == 0
+# dnscheck: offline self-test, then the self-test must fail on each broken copy
+DNS_MUTANTS = {
+    "dns timeout counts as block": ("            unknown = True\n", "            hit = True\n"),
+    "dns unknown is no-filter": ("    if unknown:\n        return 3", "    if False:\n        return 3"),
+    "dns no control lookup": ("        if is_block(ask(CONTROL)):", "        if False:"),
+    "dns no baseline": ("if blocked and is_block(baseline(name)):", "if False:"),
+    "dns 0.0.0.0 not a block": ("a.is_unspecified or ", ""),
+    "dns block page ignored": (" or a in OPENDNS_BLOCK_PAGE", ""),
+    "dns hit ignored": ("hit = hit or blocked", "hit = False"),
+}
+src = (here / "dnscheck.py").read_text()
+d0 = subprocess.run([sys.executable, "dnscheck.py", "--selftest"], cwd=here, capture_output=True, text=True)
+dns_killed = 0
+for name, (old, new) in DNS_MUTANTS.items():
+    assert src.count(old) == 1, name
+    with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as d:
+        (pathlib.Path(d) / "dnscheck.py").write_text(src.replace(old, new))
+        m = subprocess.run([sys.executable, "dnscheck.py", "--selftest"], cwd=d, capture_output=True, text=True)
+        dead = m.returncode == 1 and "selftest" in m.stdout  # a crash is not a kill
+        dns_killed += dead
+        print(f"## mutant '{name}': {'KILLED' if dead else 'SURVIVED'}")
+print(f"## {d0.stdout.strip()}, mutants killed {dns_killed}/{len(DNS_MUTANTS)}")
+ok = ok and d0.returncode == 0 and dns_killed == len(DNS_MUTANTS)
 if sys.platform != "darwin":  # inject needs sandbox-exec
     print("## inject tests NOT RUN: macOS only")
 else:

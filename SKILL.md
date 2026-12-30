@@ -1,6 +1,6 @@
 ---
 name: app-security-guardian
-description: Local security check for a web app the user owns — white-box source scan (Semgrep, gitleaks, osv-scanner), black-box response check (headers, cookies, path traversal, CORS) signature-based active check (nuclei), a read-only MCP server exposure check (unauthenticated tool list, write/exec tools, tool poisoning) against http://127.0.0.1 only, and a sandboxed prompt-injection test of the user's own chatbot or agent. Use when the user asks to security-check, audit or harden their own app, find leaked API keys, check vulnerable dependencies, check their own MCP server, or test whether hidden instructions in documents fool their own bot. Not for third-party or remote sites.
+description: Local security check for a web app the user owns — white-box source scan (Semgrep, gitleaks, osv-scanner), black-box response check (headers, cookies, path traversal, CORS) signature-based active check (nuclei), a read-only MCP server exposure check (unauthenticated tool list, write/exec tools, tool poisoning) against http://127.0.0.1 only, a sandboxed prompt-injection test of the user's own chatbot or agent, and a check whether the computer's DNS blocks known-malicious domains. Use when the user asks to security-check, audit or harden their own app, find leaked API keys, check vulnerable dependencies, check their own MCP server, test whether hidden instructions in documents fool their own bot, or check DNS filtering. Not for third-party or remote sites.
 ---
 
 # app-security-guardian
@@ -61,6 +61,19 @@ Python 3.9+ stdlib only. After setup, scans run offline (Semgrep `--metrics=off`
 6. **Manual review** of authorization and business rules, which no mode above can see. Follow [Manual review](#manual-review-what-the-scanners-cannot-see).
 
 7. **Stop the local server** you started.
+
+## DNS filter check (the computer, not the app)
+
+```bash
+python3 dnscheck.py                    # current DNS
+python3 dnscheck.py --server 9.9.9.9   # try a resolver before switching
+```
+
+Needs `dig` (Linux: `dnsutils` / `bind-utils`); without it a blocked name ends as exit 3.
+
+Looks up published test domains only and changes nothing. Exit 0 filter confirmed, 1 no filter seen, 3 could not tell (not a pass). Each vendor blocks only its own test domain, so never rank vendors by the count, and say that some filters are not visible to this test.
+
+**Changing DNS needs the user's explicit go-ahead**, and on a work computer company policy comes first. Before the change, record the current servers and look up the domains the user's services depend on at each candidate. Prefer two filtered resolvers from different companies; an unfiltered one in the list answers without filtering. Afterwards run `dnscheck.py` again, confirm the services and any VPN names still resolve, and give the user the command that restores the old setting.
 
 ## Manual review (what the scanners cannot see)
 
